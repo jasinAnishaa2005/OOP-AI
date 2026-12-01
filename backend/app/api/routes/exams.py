@@ -40,7 +40,7 @@ def create_exam(
 ) -> s.ExamOut:
     limiter.enforce(db, "exam:create", str(user.id), get_settings().exam_create_rate_limit)
     exam, created = _call(svc.create_exam, db, user, body, idempotency_key)
-    if created:
+    if created and get_settings().generation_execution == "api":
         background.add_task(run_generation, exam.id, generator)
     return svc.exam_out(svc.get_exam(db, user, exam.id))
 
@@ -71,7 +71,8 @@ def retry(
 ) -> s.ExamOut:
     limiter.enforce(db, "exam:retry", str(user.id), get_settings().exam_create_rate_limit)
     exam = _call(svc.retry_exam, db, user, exam_id)
-    background.add_task(run_generation, exam.id, generator)
+    if get_settings().generation_execution == "api":
+        background.add_task(run_generation, exam.id, generator)
     return svc.exam_out(svc.get_exam(db, user, exam.id))
 
 
