@@ -186,9 +186,12 @@ class ExamSummary(BaseModel):
     template_id: uuid.UUID | None
     created_at: datetime
     generated_at: datetime | None
+    # None until the student starts the exam; then "in_progress" or "submitted".
+    sitting_status: Literal["in_progress", "submitted"] | None = None
 
 
 class ExamOut(ExamSummary):
+    instructions: list[str]
     difficulty_mix: DifficultyMix
     sections: list[Section]
     topics: list[TopicPath]
