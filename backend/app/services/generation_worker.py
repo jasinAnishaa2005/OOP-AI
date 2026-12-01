@@ -113,9 +113,9 @@ class GenerationWorker:
             self._next_recovery = time.monotonic() + self.recovery_interval
             if self.recovery_enabled:
                 recover_stuck_exams()
+                recover_stuck_markings()
             # Auto-submitting overdue exams is not generation recovery: it always runs.
             expire_overdue_sittings()
-            recover_stuck_markings()
             limiter.purge_expired()
         free = self.capacity - len(self.in_flight)
         if free <= 0 or self._stop.is_set():
