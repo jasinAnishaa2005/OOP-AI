@@ -165,3 +165,17 @@ def test_worker_process_generates_and_stops_on_sigterm(client, seeded, student, 
         proc.send_signal(signal.SIGTERM)
         assert proc.wait(timeout=30) == 0
     assert uuid.UUID(exam_id)
+
+
+def test_api_queues_without_an_ai_key_in_worker_mode(client, seeded, student, worker_mode, monkeypatch):
+    from app.ai import get_exam_generator
+    from app.ai.base import GenerationError
+    from app.main import app
+
+    monkeypatch.setattr(get_settings(), "ai_provider", "gemini")
+    monkeypatch.setattr(get_settings(), "gemini_api_key", None)
+    monkeypatch.delitem(app.dependency_overrides, get_exam_generator, raising=False)
+    exam_id = _new_exam(client, student)
+    assert _status(client, student, exam_id) == "pending"
+    _drain(GenerationWorker(lambda: ScriptedGenerator(GenerationError("down", retryable=False))))
+    assert client.post(f"/api/exams/{exam_id}/retry", headers=student).status_code == 202
