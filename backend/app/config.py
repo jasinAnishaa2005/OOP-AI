@@ -72,6 +72,23 @@ class Settings(BaseSettings):
     exam_submit_grace_seconds: int = Field(default=10, ge=0, le=120)
     exam_save_rate_limit: str = "120/minute"  # per student: autosaves, starts and submissions
 
+    # Java code execution. "docker": run each program in a locked-down throwaway container on this host (needs the
+    # Docker CLI and daemon). "remote": send it to the separate runner service (`uvicorn app.sandbox.server:app`,
+    # run with SANDBOX_MODE=docker on a Docker host), so API and worker hosts need no Docker access. "disabled":
+    # code is not executed and code answers are marked from reading them only.
+    sandbox_mode: Literal["disabled", "docker", "remote"] = "disabled"
+    sandbox_image: str = "eclipse-temurin:21-jdk-alpine"
+    sandbox_compile_seconds: int = Field(default=20, ge=1, le=120)
+    sandbox_run_seconds: int = Field(default=5, ge=1, le=60)
+    sandbox_memory_mb: int = Field(default=384, ge=128, le=4096)
+    sandbox_cpus: float = Field(default=1.0, gt=0, le=8)
+    sandbox_pids: int = Field(default=64, ge=16, le=1024)
+    sandbox_max_output_bytes: int = Field(default=65536, ge=1024, le=1048576)
+    sandbox_max_concurrent: int = Field(default=2, ge=1, le=64)  # per process
+    sandbox_url: str | None = None  # remote mode, e.g. http://sandbox:8100
+    sandbox_token: SecretStr | None = None  # shared secret between the API/worker and the runner service
+    sandbox_run_rate_limit: str = "10/minute"  # per student: "run my code" during an exam
+
     # Where exams are generated. "api": inside the API process (development and tests). "worker": the API only
     # stores the exam as pending; separate `python -m app.worker` processes take pending exams from the database,
     # so a crash, restart or deploy of the API never loses or blocks a generation. Production requires "worker".
@@ -101,6 +118,7 @@ class Settings(BaseSettings):
         "auth_ip_rate_limit",
         "exam_create_rate_limit",
         "exam_save_rate_limit",
+        "sandbox_run_rate_limit",
     )
     @classmethod
     def _valid_rate_limit(cls, value: str) -> str:
@@ -113,6 +131,11 @@ class Settings(BaseSettings):
             raise ValueError("AI_PROVIDER must be a real provider (e.g. gemini) in production")
         if self.environment == "production" and self.generation_execution != "worker":
             raise ValueError("GENERATION_EXECUTION must be 'worker' in production (run `python -m app.worker`)")
+        if self.sandbox_mode == "remote" and not self.sandbox_url:
+            raise ValueError("SANDBOX_URL is required when SANDBOX_MODE=remote")
+        token = self.sandbox_token.get_secret_value() if self.sandbox_token else ""
+        if self.environment == "production" and self.sandbox_mode == "remote" and len(token) < 32:
+            raise ValueError("SANDBOX_TOKEN must be at least 32 characters in production")
         return self
 
     @property

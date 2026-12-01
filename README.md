@@ -66,7 +66,21 @@ Milestone 3 (backend only so far) adds AI exam generation:
   and breakdowns by topic, question type and difficulty. Answer keys are never returned before marking.
   `POST .../result/retry` re-queues a failed marking. Marking runs in the worker (`worker` mode, ahead of new
   generations) or as an API background task (`api` mode), with the same atomic claim, heartbeat lease, recovery and
-  `GENERATION_MAX_RUNS` cap as generation. Code is not executed yet; the Java sandbox comes in a later step.
+  `GENERATION_MAX_RUNS` cap as generation. With the Java sandbox enabled, code-writing answers are compiled and
+  run before marking and the real result (compile errors, output, crashes, timeouts) is given to the marker and
+  returned as `execution` in the result; code-analysis programs are run and their real output is given to the marker.
+  If the sandbox is unavailable, marking continues from reading the code only.
+- Java sandbox (`SANDBOX_MODE`): each program runs in a throwaway `SANDBOX_IMAGE` container with no network, a
+  read-only root filesystem (only a 64 MB `/tmp`), all capabilities dropped, `no-new-privileges`, user `nobody`, and
+  `SANDBOX_MEMORY_MB` (no swap), `SANDBOX_CPUS`, `SANDBOX_PIDS`, file-size, open-file, `SANDBOX_COMPILE_SECONDS`,
+  `SANDBOX_RUN_SECONDS` and `SANDBOX_MAX_OUTPUT_BYTES` limits; at most `SANDBOX_MAX_CONCURRENT` at once per process.
+  `docker` runs containers on the same host (it needs the Docker daemon, which is root-equivalent, so prefer
+  `remote` in production). `remote` sends code to the runner service, run on a separate Docker host with
+  `SANDBOX_MODE=docker uvicorn app.sandbox.server:app --port 8100`; API and workers set `SANDBOX_URL` and the same
+  `SANDBOX_TOKEN` (at least 32 characters in production). Keep the runner on a private network. `disabled` (the
+  default) runs nothing. `POST /api/exams/{id}/sitting/run` (`question_id`, `code`, optional `stdin`) lets a
+  student run a code-writing answer during their own in-progress exam; nothing is saved, and it is limited by
+  `SANDBOX_RUN_RATE_LIMIT` per student.
 - Generation queue (`GENERATION_EXECUTION`): with `worker` (required in production) the API only stores the exam as
   `pending`, and separate `python -m app.worker` processes claim pending exams from the database (oldest first,
   `FOR UPDATE SKIP LOCKED` on PostgreSQL), up to `GENERATION_WORKERS` at once each; SIGTERM lets running generations

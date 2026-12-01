@@ -87,6 +87,7 @@ def result_out(sitting: ExamSitting) -> rs.ResultOut:
                 criteria=m.criteria,
                 correct_answer=q.key.answer,
                 explanation=q.key.explanation,
+                execution=m.execution,
             )
         )
         rows.append((q, m))
