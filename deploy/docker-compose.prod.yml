@@ -1,0 +1,137 @@
+# Production stack: `docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env up -d --build`.
+# Only Caddy publishes ports. PostgreSQL sits on an internal network with no route out; the Java runner sits on its
+# own internal network reachable only from the API and workers.
+name: oopai
+
+x-backend: &backend
+  build:
+    context: ../backend
+    target: app
+  image: oopai-backend:latest
+  env_file: .env
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [data]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+    shm_size: 256mb
+
+  migrate:
+    <<: *backend
+    command: ["sh", "-c", "alembic upgrade head && python -m app.seed"]
+    restart: "no"
+    networks: [data]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *backend
+    command:
+      - uvicorn
+      - app.main:app
+      - --host=0.0.0.0
+      - --port=8000
+      - --workers=${API_WORKERS:-2}
+      - --proxy-headers
+      # Only Caddy (fixed address) may set the client address; the API port is never published.
+      - --forwarded-allow-ips=172.30.0.10
+      - --no-server-header
+      - --timeout-graceful-shutdown=30
+    networks: [edge, data, sandbox, egress]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=5)"]
+      interval: 15s
+      timeout: 6s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 40s
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    networks: [data, sandbox, egress]
+    deploy:
+      replicas: ${WORKER_REPLICAS:-2}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # Lets a running generation finish (WORKER_SHUTDOWN_GRACE_SECONDS) before the container is killed.
+    stop_grace_period: 45s
+
+  sandbox:
+    build:
+      context: ../backend
+      target: sandbox
+    image: oopai-sandbox:latest
+    environment:
+      # The runner has no database and issues no tokens, so it gets none of the API's secrets; this placeholder
+      # only satisfies settings validation.
+      ENVIRONMENT: ${ENVIRONMENT}
+      JWT_SECRET_KEY: runner-service-never-signs-tokens-placeholder
+      AI_PROVIDER: ${AI_PROVIDER}
+      GENERATION_EXECUTION: ${GENERATION_EXECUTION}
+      SANDBOX_MODE: docker
+      SANDBOX_TOKEN: ${SANDBOX_TOKEN}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    # The Docker socket is root-equivalent on this host. For stronger isolation run this service on a separate
+    # Docker host and point SANDBOX_URL at it (see docs/RUNBOOK.md).
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add: ["${DOCKER_GID:-999}"]
+    networks: [sandbox]
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+      CADDY_TLS: ${CADDY_TLS:-}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      edge: { ipv4_address: 172.30.0.10 }
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+
+networks:
+  edge:
+    ipam:
+      config: [{ subnet: 172.30.0.0/24 }]
+  data:
+    internal: true
+  sandbox:
+    internal: true
+  egress: {}
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

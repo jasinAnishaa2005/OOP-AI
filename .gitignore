@@ -20,3 +20,6 @@ htmlcov/
 # Local test database
 backend/test.db
 backend/test.db-journal
+
+# Database backups
+deploy/backups/
