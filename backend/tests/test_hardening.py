@@ -211,3 +211,22 @@ def test_sandbox_runner_gets_request_ids_and_headers():
 
     r = TestClient(runner).get("/health")
     assert r.status_code == 200 and r.headers["x-request-id"] and r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_unhandled_errors_get_request_id_and_security_headers():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.core.observability import RequestContextMiddleware
+
+    inner = FastAPI()
+
+    @inner.get("/boom")
+    def boom():
+        raise RuntimeError("boom")
+
+    inner.add_middleware(RequestContextMiddleware)
+    res = TestClient(inner, raise_server_exceptions=False).get("/boom", headers={"X-Request-ID": "abc-1"})
+    assert res.status_code == 500 and res.json() == {"detail": "Internal server error"}
+    assert res.headers["x-request-id"] == "abc-1"
+    assert res.headers["cache-control"] == "no-store" and res.headers["x-content-type-options"] == "nosniff"

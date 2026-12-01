@@ -100,9 +100,12 @@ class RequestContextMiddleware:
         status = 500
         path = scope.get("path", "")
 
+        started = False
+
         async def send_wrapper(message: Message) -> None:
-            nonlocal status
+            nonlocal status, started
             if message["type"] == "http.response.start":
+                started = True
                 status = message["status"]
                 headers = MutableHeaders(scope=message)
                 headers["x-request-id"] = request_id
@@ -114,6 +117,20 @@ class RequestContextMiddleware:
 
         try:
             await self.app(scope, receive, send_wrapper)
+        except Exception:
+            # Answer unhandled errors here, so the 500 also carries the request ID and security headers.
+            logging.getLogger("app.error").exception("Unhandled error")
+            if started:
+                raise
+            body = b'{"detail":"Internal server error"}'
+            await send_wrapper(
+                {
+                    "type": "http.response.start",
+                    "status": 500,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+                }
+            )
+            await send_wrapper({"type": "http.response.body", "body": body})
         finally:
             client = scope.get("client")
             # The path only: query strings can hold search terms and other user input.
