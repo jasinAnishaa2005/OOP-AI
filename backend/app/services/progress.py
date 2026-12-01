@@ -145,7 +145,7 @@ def _breakdown(rows: list[tuple[str, str, int, float, int]]) -> list[ps.Breakdow
         g[0], g[1], g[2], g[3] = label, g[1] + count, g[2] + awarded, g[3] + max_marks
     return [
         ps.Breakdown(key=k, label=g[0], questions=g[1], awarded=g[2], max_marks=g[3], percentage=_pct(g[2], g[3]))
-        for k, g in sorted(groups.items(), key=lambda kv: (_pct(kv[1][2], kv[1][3]), kv[1][0]))
+        for k, g in sorted(groups.items(), key=lambda kv: (kv[1][2] / kv[1][3] if kv[1][3] else 1.0, kv[1][0]))
     ]
 
 
@@ -221,5 +221,5 @@ def analytics(db: Session, user: User) -> ps.Analytics:
         by_topic=by_topic,
         by_question_type=_breakdown(dims["type"]),
         by_difficulty=_breakdown(dims["difficulty"]),
-        weakest_topics=[b for b in by_topic if b.percentage < 100][:WEAKEST_TOPICS],
+        weakest_topics=[b for b in by_topic if b.awarded < b.max_marks][:WEAKEST_TOPICS],
     )

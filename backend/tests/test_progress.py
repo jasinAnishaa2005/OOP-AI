@@ -161,7 +161,20 @@ def test_admin_blocks_and_unblocks_users(client, seeded, registered, admin):
     assert client.post("/api/auth/refresh", json={"refresh_token": registered["refresh_token"]}).status_code == 401
     assert _login(client, VALID_USER["email"], VALID_USER["password"]).status_code in (401, 403)
     assert client.patch(f"/api/admin/users/{user_id}", json={"is_active": True}, headers=admin).status_code == 200
-    assert _login(client, VALID_USER["email"], VALID_USER["password"]).status_code == 200
+    fresh = _login(client, VALID_USER["email"], VALID_USER["password"])
+    assert fresh.status_code == 200
+    # A token from before the block is simply invalid; it must not sign the user out of the new session.
+    assert client.post("/api/auth/refresh", json={"refresh_token": registered["refresh_token"]}).status_code == 401
+    assert client.post("/api/auth/refresh", json={"refresh_token": fresh.json()["refresh_token"]}).status_code == 200
+
+
+def test_breakdown_ranks_by_exact_score_and_keeps_near_perfect_topics():
+    from app.services.progress import _breakdown
+
+    rows = [("a", "Alpha", 1, 99.6, 100), ("b", "Beta", 1, 99.5, 100), ("c", "Gamma", 1, 2.0, 2)]
+    ranked = _breakdown(rows)
+    assert [b.key for b in ranked] == ["b", "a", "c"]
+    assert [b.key for b in ranked if b.awarded < b.max_marks] == ["b", "a"]
 
 
 def test_admin_roles_and_self_protection(client, seeded, student, admin):

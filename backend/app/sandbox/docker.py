@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 _COMPILE_FAILED, _COMPILE_TIMEOUT, _NO_MAIN = 101, 102, 103
 _KILLED = 137
+# How long a run waits for a free slot; the remote client gives up 20 s after the run's own wall-clock limit.
+QUEUE_SECONDS = 15
 # Written to stderr first inside the container, so output without it means Docker itself failed (the program cannot
 # fake a Docker failure, because its own output only follows the marker).
 _MARKER = b"@@oopai-sandbox@@\n"
@@ -74,8 +76,11 @@ class DockerSandbox:
         name = f"oopai-sandbox-{uuid.uuid4().hex}"
         # Container start-up and the JVMs need a few seconds on top of the compile and run limits.
         wall = s.sandbox_compile_seconds + s.sandbox_run_seconds + 20
+        if not self._slots.acquire(timeout=QUEUE_SECONDS):
+            logger.warning("Sandbox: all %s slots busy for %ss", s.sandbox_max_concurrent, QUEUE_SECONDS)
+            return RunResult(status="unavailable")
         started = time.monotonic()
-        with self._slots:
+        try:
             try:
                 proc = subprocess.run(
                     self._command(name, source, file_name, main_class),
@@ -90,6 +95,8 @@ class DockerSandbox:
             except OSError:
                 logger.exception("Sandbox: could not start docker")
                 return RunResult(status="unavailable")
+        finally:
+            self._slots.release()
         duration = int((time.monotonic() - started) * 1000)
         return self._result(proc, duration, main_class is not None)
 
