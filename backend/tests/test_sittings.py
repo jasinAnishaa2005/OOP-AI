@@ -288,6 +288,18 @@ def test_background_sweep_submits_abandoned_sittings(client, seeded, student):
         assert rows[running].status == "in_progress"
 
 
+def test_worker_submits_abandoned_sittings_with_generation_recovery_off(client, seeded, student, monkeypatch):
+    from app.services.generation_worker import GenerationWorker
+
+    monkeypatch.setattr(get_settings(), "generation_recovery_enabled", False)
+    exam_id = _exam(client, student)
+    _start(client, student, exam_id)
+    _move_deadline(exam_id, -(get_settings().exam_submit_grace_seconds + 1))
+    GenerationWorker().poll()
+    with SessionLocal() as db:
+        assert db.scalar(select(ExamSitting.status).where(ExamSitting.exam_id == uuid.UUID(exam_id))) == "submitted"
+
+
 def test_deleting_the_exam_removes_its_sitting(client, seeded, student):
     exam_id = _exam(client, student)
     mcq = _start(client, student, exam_id)["questions"][0]["id"]

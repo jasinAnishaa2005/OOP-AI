@@ -109,9 +109,11 @@ class GenerationWorker:
 
     def poll(self) -> list[uuid.UUID]:
         """One scheduling pass: recover abandoned exams when due, then start pending ones up to capacity."""
-        if self.recovery_enabled and time.monotonic() >= self._next_recovery:
+        if time.monotonic() >= self._next_recovery:
             self._next_recovery = time.monotonic() + self.recovery_interval
-            recover_stuck_exams()
+            if self.recovery_enabled:
+                recover_stuck_exams()
+            # Auto-submitting overdue exams is not generation recovery: it always runs.
             expire_overdue_sittings()
             recover_stuck_markings()
             limiter.purge_expired()
