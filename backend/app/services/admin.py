@@ -4,14 +4,13 @@ import logging
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.core.time import utcnow
-from app.models import Exam, ExamGenerationAttempt, ExamSitting, User, UserRole
+from app.models import Exam, ExamGenerationAttempt, ExamSitting, RefreshToken, User, UserRole
 from app.schemas import admin as s
-from app.services.auth import _revoke_all_refresh_tokens
 from app.services.exams import ExamError
 from app.services.results import _pct
 
@@ -88,7 +87,9 @@ def update_user(db: Session, admin: User, user_id: uuid.UUID, body: s.AdminUserU
     if body.is_active is not None:
         user.is_active = body.is_active
         if not body.is_active:
-            _revoke_all_refresh_tokens(db, user.id)
+            # Deleted rather than revoked: a revoked token presented later counts as a replay, which after
+            # unblocking would sign the user out of the sessions they started since.
+            db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))
     db.commit()
     logger.info("Admin %s updated user %s: %s", admin.id, user.id, {k: str(v) for k, v in changes.items()})
     return user_detail(db, user_id)
