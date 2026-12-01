@@ -7,8 +7,11 @@ RunStatus = Literal["ok", "compile_error", "runtime_error", "timeout", "output_l
 MAX_SOURCE_CHARS = 20_000
 MAX_STDIN_CHARS = 10_000
 
-_COMMENTS = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
-_STRINGS = re.compile(r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'')
+# Strings and comments in one pass, so `//` inside a string (a URL) is not taken for a comment, and vice versa.
+_STRINGS_AND_COMMENTS = re.compile(
+    r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S
+)
+_PACKAGE = re.compile(r"^\s*package\s+([\w$.]+)\s*;")
 _PUBLIC_TYPE = re.compile(
     r"\bpublic\s+(?:(?:final|abstract|sealed|non-sealed|strictfp|static)\s+)*"
     r"(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)"
@@ -37,7 +40,22 @@ class JavaSandbox(Protocol):
 
 
 def _strip(source: str) -> str:
-    return _STRINGS.sub('""', _COMMENTS.sub(" ", source))
+    return _STRINGS_AND_COMMENTS.sub(lambda m: " " if m.group().startswith("/") else '""', source)
+
+
+def _body_end(code: str, start: int) -> int:
+    """Index of the brace closing the block that opens at the first `{` from `start` (end of code if unbalanced)."""
+    depth, opening = 0, code.find("{", start)
+    if opening < 0:
+        return len(code)
+    for i in range(opening, len(code)):
+        if code[i] == "{":
+            depth += 1
+        elif code[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code)
 
 
 def file_and_main_class(source: str) -> tuple[str, str | None]:
@@ -48,10 +66,12 @@ def file_and_main_class(source: str) -> tuple[str, str | None]:
     code = _strip(source)
     public = _PUBLIC_TYPE.search(code)
     file_name = f"{public.group(1) if public else 'Main'}.java"
-    main_class = None
     match = _MAIN.search(code)
-    if match:
-        before = list(_TYPE.finditer(code, 0, match.start()))
-        if before:
-            main_class = before[-1].group(1)
-    return file_name, main_class
+    if not match:
+        return file_name, None
+    # The class whose body encloses `main` (nested types joined with `$`), qualified with the package.
+    chain = [t.group(1) for t in _TYPE.finditer(code, 0, match.start()) if _body_end(code, t.end()) > match.start()]
+    if not chain:
+        return file_name, None
+    package = _PACKAGE.match(code)
+    return file_name, (f"{package.group(1)}." if package else "") + "$".join(chain)
