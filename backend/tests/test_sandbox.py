@@ -59,6 +59,15 @@ class FakeSandbox:
             ("Main.java", "Real"),
         ),
         ("public record Point(int x) { public static void main(String[] a) {} }", ("Point.java", "Point")),
+        (
+            "public class App { static class Helper {}\n public static void main(String[] a) {} }",
+            ("App.java", "App"),
+        ),
+        ('class App { String u = "http://x"; public static void main(String[] a) {} }', ("Main.java", "App")),
+        (
+            "package shop.core;\npublic class Cart { public static void main(String[] a) {} }",
+            ("Cart.java", "shop.core.Cart"),
+        ),
     ],
 )
 def test_file_and_main_class(source, expected):
@@ -155,6 +164,15 @@ def test_output_is_capped(docker_box):
 
 
 @needs_docker
+def test_runs_main_of_packaged_class_with_nested_helper(docker_box):
+    source = (
+        "package shop;\npublic class Cart { static class Item {}\n"
+        '  public static void main(String[] a) { System.out.println("http://ok"); } }'
+    )
+    result = docker_box.run(source)
+    assert result.status == "ok" and result.stdout == "http://ok\n"
+
+
 def test_code_without_main_only_compiles(docker_box):
     result = docker_box.run("public class Shape { double area() { return 0; } }")
     assert (result.status, result.has_main) == ("ok", False)
@@ -270,6 +288,27 @@ def test_marking_adds_the_real_program_output(client, seeded, student, marker, m
     monkeypatch.setattr(marking, "get_sandbox", lambda: FakeSandbox(stdout="3\n"))
     _taken(client, student, {3: {"text": "It prints 3."}})
     assert marker.requests[0].items[0]["reference"]["actual_output"] == "3\n"
+
+
+def test_marking_stores_output_containing_nul(client, seeded, student, marker, monkeypatch):
+    monkeypatch.setattr(marking, "get_sandbox", lambda: FakeSandbox(stdout="a\x00b"))
+    exam_id, qs = _taken(client, student, {4: {"code": "class Main {}"}})
+    result = _result(client, student, exam_id)
+    assert result["marking_status"] == "marked"
+    code = next(q for q in result["questions"] if q["id"] == qs[4]["id"])
+    assert code["execution"]["stdout"] == "a\ufffdb"
+
+
+def test_runs_wait_a_bounded_time_for_a_free_slot(monkeypatch):
+    import threading
+
+    from app.sandbox import docker as docker_mod
+
+    monkeypatch.setattr(docker_mod, "QUEUE_SECONDS", 0.1)
+    box = DockerSandbox()
+    box._slots = threading.BoundedSemaphore(1)
+    box._slots.acquire()
+    assert box.run("class Main {}").status == "unavailable"
 
 
 def test_marking_works_when_the_sandbox_is_down(client, seeded, student, marker, monkeypatch):

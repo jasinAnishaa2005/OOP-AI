@@ -4,6 +4,7 @@ Run one or more of these next to the API with GENERATION_EXECUTION=worker. SIGTE
 
 import logging
 import signal
+import threading
 
 from app.config import get_settings
 from app.core.observability import configure_logging
@@ -17,7 +18,9 @@ def main() -> None:
         logging.getLogger(__name__).warning("GENERATION_EXECUTION is not 'worker'; the API also generates exams")
     worker = GenerationWorker()
     for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: worker.request_stop())
+        # The handler runs on the main thread, which may be inside the stop event's lock while polling; setting the
+        # event from another thread avoids deadlocking on that lock.
+        signal.signal(sig, lambda *_: threading.Thread(target=worker.request_stop, daemon=True).start())
     worker.run()
 
 
