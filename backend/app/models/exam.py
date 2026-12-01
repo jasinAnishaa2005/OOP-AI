@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     String,
@@ -183,11 +184,20 @@ class ExamSitting(_Timestamps, Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # "student" (submitted by the student) or "time_expired" (submitted automatically at the deadline).
     submit_reason: Mapped[str | None] = mapped_column(String(20))
+    # Marking starts once the sitting is submitted: pending -> marking -> marked | failed. Same lease and atomic
+    # claim rules as exam generation (`marking_id` owns the run, `updated_at` is its heartbeat).
+    marking_status: Mapped[str] = mapped_column(String(12), default="pending", server_default="pending", index=True)
+    marking_id: Mapped[uuid.UUID | None] = mapped_column()
+    marking_runs: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    marking_error: Mapped[str | None] = mapped_column(String(300))
+    score: Mapped[float | None] = mapped_column(Float)
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     exam: Mapped[Exam] = relationship(back_populates="sitting")
     responses: Mapped[list["ExamResponse"]] = relationship(
         back_populates="sitting", cascade="all, delete-orphan", order_by="ExamResponse.created_at"
     )
+    marks: Mapped[list["QuestionMark"]] = relationship(back_populates="sitting", cascade="all, delete-orphan")
 
 
 class ExamResponse(Base):
@@ -207,3 +217,22 @@ class ExamResponse(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     sitting: Mapped[ExamSitting] = relationship(back_populates="responses")
+
+
+class QuestionMark(Base):
+    """Marks awarded for one question of a marked sitting. `method`: auto (MCQ), ai (rubric) or none (no answer)."""
+
+    __tablename__ = "exam_question_marks"
+    __table_args__ = (UniqueConstraint("sitting_id", "question_id", name="uq_exam_question_marks_sitting_question"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    sitting_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_sittings.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_questions.id", ondelete="CASCADE"), index=True)
+    awarded: Mapped[float] = mapped_column(Float)
+    max_marks: Mapped[int] = mapped_column(Integer)
+    method: Mapped[str] = mapped_column(String(10))
+    # Per rubric criterion: {"criterion", "marks", "awarded", "comment"}.
+    criteria: Mapped[list | None] = mapped_column(JSONType)
+    feedback: Mapped[str | None] = mapped_column(Text)
+
+    sitting: Mapped[ExamSitting] = relationship(back_populates="marks")

@@ -56,6 +56,17 @@ Milestone 3 (backend only so far) adds AI exam generation:
   `POST .../sitting/submit` submits once (repeats return the same submission). Saves are accepted up to
   `EXAM_SUBMIT_GRACE_SECONDS` after the deadline; after that the sitting is submitted automatically with the saved
   answers (on the next request, or by the background sweep). Limited by `EXAM_SAVE_RATE_LIMIT` per student.
+- Marking and results (`/api/exams/{id}/result`): a submitted sitting is marked automatically. MCQs are marked
+  exactly against the answer key; unanswered questions score 0 without an AI call; theory, code-analysis and
+  code-writing answers are marked by the AI provider against the stored reference answer and rubric (each criterion
+  0 to its marks in 0.5 steps, checked before storing; invalid replies are retried with feedback, up to
+  `AI_MAX_ATTEMPTS`). Student answers are sent as JSON data and the marking instructions tell the model to ignore
+  instructions inside them. `GET .../result` returns `marking_status` (`pending`, `marking`, `marked`, `failed`);
+  once `marked` it adds the score, per-question marks, criterion comments, feedback, answer keys and explanations,
+  and breakdowns by topic, question type and difficulty. Answer keys are never returned before marking.
+  `POST .../result/retry` re-queues a failed marking. Marking runs in the worker (`worker` mode, ahead of new
+  generations) or as an API background task (`api` mode), with the same atomic claim, heartbeat lease, recovery and
+  `GENERATION_MAX_RUNS` cap as generation. Code is not executed yet; the Java sandbox comes in a later step.
 - Generation queue (`GENERATION_EXECUTION`): with `worker` (required in production) the API only stores the exam as
   `pending`, and separate `python -m app.worker` processes claim pending exams from the database (oldest first,
   `FOR UPDATE SKIP LOCKED` on PostgreSQL), up to `GENERATION_WORKERS` at once each; SIGTERM lets running generations
