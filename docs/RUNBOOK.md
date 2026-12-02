@@ -48,9 +48,12 @@ Settings validation refuses to start in production with the fake AI provider, wi
 Migrations must stay backward compatible with the previous release for one version (add columns nullable, backfill,
 then tighten in the next release) so a rollback does not need a schema downgrade.
 
-**Rollback.** `git checkout <previous tag>` and `docker compose ... up -d --build`. If the new release ran a
-migration that the old code cannot work with, restore the backup taken in step 1 instead (see Restore); data
-written since that backup is lost, so prefer fixing forward.
+**Rollback.** If the release added a migration, first step the schema back with the *new* image, which is the
+only one that knows the new revision: `docker compose ... run --rm migrate alembic downgrade <previous revision>`
+(`alembic history` lists them). Then `git checkout <previous tag>` and `docker compose ... up -d --build`; the old
+`migrate` and `/api/ready` then see the revision they expect. If the downgrade would lose data the old code needs,
+restore the backup taken in step 1 instead (see Restore); data written since that backup is lost, so prefer fixing
+forward.
 
 ## Backups and restore
 
@@ -63,7 +66,8 @@ written since that backup is lost, so prefer fixing forward.
 - Targets: RPO 24 h with daily dumps. For less, enable WAL archiving or use a managed PostgreSQL with
   point-in-time recovery.
 - **Restore:** `deploy/restore.sh deploy/backups/oopai-<stamp>.dump`. It checks the checksum, asks for the
-  database name, stops Caddy/API/workers, replaces the database, runs migrations and starts everything. Then run
+  database name and restores the dump into a separate database; only if that succeeds does it stop
+  Caddy/API/workers, swap it in for the live database, run migrations and start everything. Then run
   the smoke test.
 - Practise a restore every quarter on a staging host.
 
