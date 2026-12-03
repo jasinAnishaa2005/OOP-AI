@@ -17,8 +17,8 @@ const n = (r: Record<string, number>, k: string) => String(r[k] ?? 0);
 export default function AdminScreen() {
   const { data, error, loading, refreshing, reload } = useApi(loadAdmin, [], { pollMs: 15000 });
   const s = data?.stats;
-  const healthy = data?.ready?.status === 'ready';
-  const failedCalls = s ? Object.entries(s.ai_calls_last_24h).filter(([k]) => k !== 'ok').reduce((t, [, v]) => t + v, 0) : 0;
+  const healthy = data?.ready?.status === 'ok';
+  const failedCalls = s ? Object.entries(s.ai_calls_last_24h).filter(([k]) => k !== 'success' && k !== 'pending').reduce((t, [, v]) => t + v, 0) : 0;
 
   return (
     <Page eyebrow="Administration" title="Admin" refreshing={refreshing} onRefresh={reload}>

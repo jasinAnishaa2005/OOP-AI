@@ -156,7 +156,7 @@ export default function AdminExamScreen() {
                   <AppText variant="bodyBold" style={styles.flex}>
                     {a.question_type.replace(/_/g, ' ')} · try {a.attempt_number}
                   </AppText>
-                  <Badge label={a.outcome} tone={a.outcome === 'ok' ? 'success' : 'danger'} />
+                  <Badge label={a.outcome} tone={a.outcome === 'success' ? 'success' : 'danger'} />
                 </View>
                 <AppText variant="caption" color={colors.textMuted}>
                   {a.latency_ms} ms · tokens {a.input_tokens ?? '–'} in / {a.output_tokens ?? '–'} out · {dateTime(a.created_at)}

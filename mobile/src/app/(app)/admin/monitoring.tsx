@@ -27,7 +27,7 @@ async function snapshot(): Promise<Snapshot> {
   return {
     health: { ok: h.value?.status === 'ok', ms: h.ms, detail: h.error instanceof ApiError ? h.error.message : undefined },
     ready: {
-      ok: readyBody?.status === 'ready',
+      ok: readyBody?.status === 'ok',
       ms: r.ms,
       checks: readyBody?.checks ?? {},
       detail: r.error instanceof ApiError ? r.error.message : undefined,

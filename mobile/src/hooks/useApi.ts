@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 
 import { ApiError } from '@/api/client';
 
@@ -59,6 +60,22 @@ export function useApi<T>(
   useEffect(() => {
     if (enabled) void fetchFor(key, false);
   }, [enabled, key, fetchFor]);
+
+  // Screens stay mounted under pushed routes, so refetch silently when one regains focus after a mutation elsewhere.
+  const latest = useRef({ key, enabled });
+  useEffect(() => {
+    latest.current = { key, enabled };
+  });
+  const focusedOnce = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!focusedOnce.current) {
+        focusedOnce.current = true;
+        return;
+      }
+      if (latest.current.enabled) void fetchFor(latest.current.key, true);
+    }, [fetchFor]),
+  );
 
   const current = loaded.key === key ? loaded : undefined;
   const data = current?.data;

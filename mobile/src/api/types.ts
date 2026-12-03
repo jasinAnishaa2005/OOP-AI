@@ -277,4 +277,4 @@ export type SystemStats = {
   sandbox_mode: string;
   generation_execution: string;
 };
-export type Readiness = { status: string; checks: Record<string, string> };
+export type Readiness = { status: 'ok' | 'unavailable'; checks: Record<string, string> };
