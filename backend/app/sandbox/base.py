@@ -8,9 +8,7 @@ MAX_SOURCE_CHARS = 20_000
 MAX_STDIN_CHARS = 10_000
 
 # Strings and comments in one pass, so `//` inside a string (a URL) is not taken for a comment, and vice versa.
-_STRINGS_AND_COMMENTS = re.compile(
-    r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S
-)
+_STRINGS_AND_COMMENTS = re.compile(r'""".*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
 _PACKAGE = re.compile(r"^\s*package\s+([\w$.]+)\s*;")
 _PUBLIC_TYPE = re.compile(
     r"\bpublic\s+(?:(?:final|abstract|sealed|non-sealed|strictfp|static)\s+)*"
@@ -44,10 +42,20 @@ def _strip(source: str) -> str:
 
 
 def _body_end(code: str, start: int) -> int:
-    """Index of the brace closing the block that opens at the first `{` from `start` (end of code if unbalanced)."""
-    depth, opening = 0, code.find("{", start)
+    """Index of the brace closing the block that opens at the first `{` from `start` outside parentheses.
+
+    Braces in parentheses (annotation arrays in record components or type annotations) belong to the header.
+    End of code if unbalanced."""
+    depth, opening = 0, -1
+    for i in range(start, len(code)):
+        if code[i] in "()":
+            depth += 1 if code[i] == "(" else -1
+        elif code[i] == "{" and depth <= 0:
+            opening = i
+            break
     if opening < 0:
         return len(code)
+    depth = 0
     for i in range(opening, len(code)):
         if code[i] == "{":
             depth += 1
