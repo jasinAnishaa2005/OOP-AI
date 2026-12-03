@@ -182,7 +182,8 @@ def submit(db: Session, user: User, exam_id: uuid.UUID, items: list[ss.ResponseS
             _finalize(sitting, "time_expired", now)  # too late for the final answers
         else:
             _apply(db, sitting, items, now)
-            _finalize(sitting, "student", now)
+            # The app submits by itself at zero; inside the grace period that still counts as a timeout.
+            _finalize(sitting, "time_expired" if now >= as_utc(sitting.deadline_at) else "student", now)
     db.commit()
     return _load(db, user, exam_id)
 

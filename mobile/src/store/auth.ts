@@ -25,6 +25,8 @@ type AuthState = {
   refresh: () => Promise<string | null>;
 };
 
+let refreshing: Promise<string | null> | null = null;
+
 export const useAuthStore = create<AuthState>((set, get) => {
   const applyTokens = async (tokens: TokenResponse, persist: boolean) => {
     if (persist) await secureStorage.set(REFRESH_KEY, tokens.refresh_token);
@@ -83,17 +85,23 @@ export const useAuthStore = create<AuthState>((set, get) => {
       await clear();
     },
 
-    refresh: async () => {
-      const { refreshToken, persist } = get();
-      if (!refreshToken) return null;
-      try {
-        const tokens = await authApi.refresh(refreshToken);
-        await applyTokens(tokens, persist);
-        return tokens.access_token;
-      } catch (error) {
-        if (!isTransient(error)) await clear();
-        return null;
-      }
+    // One refresh at a time: refresh tokens rotate, and presenting the same one twice revokes every session.
+    refresh: () => {
+      refreshing ??= (async () => {
+        const { refreshToken, persist } = get();
+        if (!refreshToken) return null;
+        try {
+          const tokens = await authApi.refresh(refreshToken);
+          await applyTokens(tokens, persist);
+          return tokens.access_token;
+        } catch (error) {
+          if (!isTransient(error)) await clear();
+          return null;
+        }
+      })().finally(() => {
+        refreshing = null;
+      });
+      return refreshing;
     },
   };
 });

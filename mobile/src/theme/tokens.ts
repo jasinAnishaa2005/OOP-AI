@@ -17,6 +17,8 @@ export const palette = {
   warmGrey: '#8F7F71',
   warmGreyDeep: '#5E5347',
   rust: '#8C4A36',
+  olive: '#5C7146',
+  caramel: '#9A6A26',
 } as const;
 
 export const colors = {
@@ -46,6 +48,13 @@ export const colors = {
   answerCard: palette.latte,
   answerCardAlt: palette.paperBeige,
   error: palette.rust,
+  errorSoft: '#EDD3C8',
+  success: palette.olive,
+  successSoft: '#DDE3CD',
+  warning: palette.caramel,
+  warningSoft: '#F1DFC2',
+  info: palette.mocha,
+  infoSoft: palette.sand,
   shadow: palette.deepCoffee,
   check: {
     base: palette.linen,
@@ -112,6 +121,8 @@ export const layout = {
   screenMargin: spacing.lg,
   containerPadding: spacing.xl,
   maxContentWidth: 460,
+  /** Signed-in screens: wide enough for tablets and web, still one readable column. */
+  maxPageWidth: 760,
   touchTarget: 54,
   checkCellSize: 26,
 } as const;
