@@ -10,9 +10,9 @@ COMPOSE=(docker compose -f docker-compose.prod.yml --env-file .env)
 # Read the database settings from the running container rather than sourcing .env (its values are not shell syntax).
 POSTGRES_USER=$("${COMPOSE[@]}" exec -T db printenv POSTGRES_USER </dev/null)
 POSTGRES_DB=$("${COMPOSE[@]}" exec -T db printenv POSTGRES_DB </dev/null)
-# The cutover drops and renames by name, so only plain names work, and not the maintenance database itself.
-[[ "$POSTGRES_DB" =~ ^[a-z_][a-z0-9_]*$ && "$POSTGRES_DB" != postgres && "$POSTGRES_DB" != template1 ]] ||
-  { echo "POSTGRES_DB '$POSTGRES_DB' must be a plain lowercase name other than postgres or template1."; exit 1; }
+# The cutover renames from template1 with the names in double quotes, so it can't be a maintenance database or contain '"'.
+[[ -n "$POSTGRES_DB" && "$POSTGRES_DB" != *'"'* && "$POSTGRES_DB" != postgres && "$POSTGRES_DB" != template1 ]] ||
+  { echo "POSTGRES_DB '$POSTGRES_DB' must not be postgres or template1 or contain a double quote."; exit 1; }
 
 if [[ -f "$dump.sha256" ]]; then (cd "$(dirname "$dump")" && sha256sum -c "$(basename "$dump").sha256"); fi
 read -r -p "This replaces database '$POSTGRES_DB' with $dump. Type the database name to continue: " answer || answer=""
