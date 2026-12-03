@@ -123,7 +123,10 @@ export function useSitting(examId: string) {
       inflight.current = null;
       release();
     }
-    if (!done.current && pending.current.size) schedule(retry ? RETRY_MS : SAVE_DELAY_MS);
+    if (done.current || !pending.current.size) return;
+    if (alive.current) schedule(retry ? RETRY_MS : SAVE_DELAY_MS);
+    // The screen closed while this save was in flight: send the edits made meanwhile once, without retrying.
+    else if (!retry) void flushRef.current();
   }, [examId, finish, syncClock, takePending, requeue, schedule]);
 
   useEffect(() => {
