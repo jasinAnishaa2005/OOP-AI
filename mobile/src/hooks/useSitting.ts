@@ -123,10 +123,7 @@ export function useSitting(examId: string) {
       inflight.current = null;
       release();
     }
-    if (done.current || !pending.current.size) return;
-    if (alive.current) schedule(retry ? RETRY_MS : SAVE_DELAY_MS);
-    // The screen closed while this save was in flight: send the edits made meanwhile once, without retrying.
-    else if (!retry) void flushRef.current();
+    if (!done.current && pending.current.size) schedule(retry ? RETRY_MS : SAVE_DELAY_MS);
   }, [examId, finish, syncClock, takePending, requeue, schedule]);
 
   useEffect(() => {
@@ -232,11 +229,18 @@ export function useSitting(examId: string) {
     });
     return () => {
       sub.remove();
-      void flushRef.current(); // one last save; failures are not retried from a closed screen
       alive.current = false;
       if (timer.current) clearTimeout(timer.current);
+      // A submission in progress sends the remaining edits itself.
+      if (done.current || submitInflight.current || pending.current.size === 0) return;
+      // One last save, never retried from a closed screen. Its sequence numbers are taken now, so a resumed
+      // screen's later answers still win even if this has to wait for an autosave already on its way.
+      const batch = takePending();
+      void Promise.resolve(inflight.current)
+        .then(() => sittingApi.save(examId, batch))
+        .catch(() => undefined);
     };
-  }, []);
+  }, [examId, takePending]);
 
   return { sitting, loadError, reload, drafts, setAnswer, toggleFlag, flush, saveState, saveError, remaining, submit, submitting, submitError };
 }
