@@ -10,6 +10,9 @@ COMPOSE=(docker compose -f docker-compose.prod.yml --env-file .env)
 # Read the database settings from the running container rather than sourcing .env (its values are not shell syntax).
 POSTGRES_USER=$("${COMPOSE[@]}" exec -T db printenv POSTGRES_USER </dev/null)
 POSTGRES_DB=$("${COMPOSE[@]}" exec -T db printenv POSTGRES_DB </dev/null)
+# The cutover drops and renames by name, so only plain names work, and not the maintenance database itself.
+[[ "$POSTGRES_DB" =~ ^[a-z_][a-z0-9_]*$ && "$POSTGRES_DB" != postgres && "$POSTGRES_DB" != template1 ]] ||
+  { echo "POSTGRES_DB '$POSTGRES_DB' must be a plain lowercase name other than postgres or template1."; exit 1; }
 
 if [[ -f "$dump.sha256" ]]; then (cd "$(dirname "$dump")" && sha256sum -c "$(basename "$dump").sha256"); fi
 read -r -p "This replaces database '$POSTGRES_DB' with $dump. Type the database name to continue: " answer || answer=""
@@ -27,7 +30,7 @@ fi
 
 "${COMPOSE[@]}" stop caddy api worker
 "${COMPOSE[@]}" exec -T db dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" </dev/null
-"${COMPOSE[@]}" exec -T db psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+"${COMPOSE[@]}" exec -T db psql -U "$POSTGRES_USER" -d template1 -v ON_ERROR_STOP=1 \
   -c "ALTER DATABASE \"$incoming\" RENAME TO \"$POSTGRES_DB\"" </dev/null
 "${COMPOSE[@]}" up -d
 echo "Restored $dump. Run deploy/smoke_test.py against the site before reopening it to students."
