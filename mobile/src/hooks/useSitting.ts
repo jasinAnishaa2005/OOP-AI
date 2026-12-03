@@ -10,6 +10,7 @@ import { errorMessage } from './useApi';
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'offline' | 'error';
 export type Draft = { answer: Answer | null; flagged: boolean };
+type Field = keyof Draft;
 
 const SAVE_DELAY_MS = 1200;
 const RETRY_MS = 5000;
@@ -31,7 +32,7 @@ export function useSitting(examId: string) {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const draftsRef = useRef<Record<string, Draft>>({});
-  const pending = useRef(new Set<string>());
+  const pending = useRef(new Map<string, Set<Field>>()); // question -> fields edited since the last save
   const seq = useRef(0);
   const offset = useRef(0); // server clock minus device clock, in ms
   const deadline = useRef(0);
@@ -55,15 +56,36 @@ export function useSitting(examId: string) {
     deadline.current = Date.parse(c.deadline_at);
   }, []);
 
-  /** Pending edits as saves, each with a sequence number above every earlier one (also across devices). */
+  const mark = useCallback((id: string, fields: Field[]) => {
+    const set = pending.current.get(id) ?? new Set<Field>();
+    fields.forEach((f) => set.add(f));
+    pending.current.set(id, set);
+  }, []);
+
+  /**
+   * Pending edits as saves, each with a sequence number above every earlier one (also across devices).
+   * Only edited fields are sent, so flagging here never overwrites an answer saved from another device.
+   */
   const takePending = useCallback((): ResponseSave[] => {
-    const ids = [...pending.current];
+    const entries = [...pending.current];
     pending.current.clear();
-    return ids.map((id) => {
+    return entries.map(([id, fields]) => {
       seq.current = Math.max(seq.current + 1, Date.now());
-      return { question_id: id, ...draftsRef.current[id], seq: seq.current };
+      const d = draftsRef.current[id];
+      return {
+        question_id: id,
+        ...(fields.has('answer') ? { answer: d?.answer ?? null } : {}),
+        ...(fields.has('flagged') ? { flagged: d?.flagged ?? false } : {}),
+        seq: seq.current,
+      };
     });
   }, []);
+
+  const requeue = useCallback(
+    (batch: ResponseSave[]) =>
+      batch.forEach((b) => mark(b.question_id, (['answer', 'flagged'] as const).filter((f) => f in b))),
+    [mark],
+  );
 
   const schedule = useCallback((ms: number) => {
     if (timer.current) clearTimeout(timer.current);
@@ -87,7 +109,7 @@ export function useSitting(examId: string) {
       else setSaveState(pending.current.size ? 'pending' : 'saved');
     } catch (e) {
       // Re-queue the batch; a question edited again since keeps its newer draft, which is what gets sent.
-      batch.forEach((b) => pending.current.add(b.question_id));
+      requeue(batch);
       if (e instanceof ApiError && e.status === 409) finish();
       else {
         setSaveState(isOffline(e) ? 'offline' : 'error');
@@ -99,7 +121,7 @@ export function useSitting(examId: string) {
       release();
     }
     if (!done.current && pending.current.size) schedule(retry ? RETRY_MS : SAVE_DELAY_MS);
-  }, [examId, finish, syncClock, takePending, schedule]);
+  }, [examId, finish, syncClock, takePending, requeue, schedule]);
 
   useEffect(() => {
     flushRef.current = flush;
@@ -113,11 +135,11 @@ export function useSitting(examId: string) {
       };
       draftsRef.current = next;
       setDrafts(next);
-      pending.current.add(questionId);
+      mark(questionId, Object.keys(change) as Field[]);
       setSaveState('pending');
       schedule(SAVE_DELAY_MS);
     },
-    [schedule],
+    [mark, schedule],
   );
 
   const setAnswer = useCallback((questionId: string, answer: Answer | null) => edit(questionId, { answer }), [edit]);
@@ -131,22 +153,23 @@ export function useSitting(examId: string) {
     if (timer.current) clearTimeout(timer.current);
     setSubmitting(true);
     setSubmitError(null);
+    let batch: ResponseSave[] = [];
     try {
       // An autosave still on its way must land first, or its edits would arrive after the submission.
       await inflight.current;
-      await sittingApi.submit(examId, takePending());
+      batch = takePending();
+      await sittingApi.submit(examId, batch);
       finish();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) finish();
       else {
         setSubmitError(errorMessage(e));
-        // Keep every edit so a second attempt still sends them.
-        Object.keys(draftsRef.current).forEach((id) => pending.current.add(id));
+        requeue(batch); // a second attempt still sends these edits
       }
     } finally {
       setSubmitting(false);
     }
-  }, [examId, finish, takePending]);
+  }, [examId, finish, takePending, requeue]);
 
   const submitRef = useRef(submit);
   useEffect(() => {
