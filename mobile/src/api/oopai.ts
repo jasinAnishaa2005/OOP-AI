@@ -93,6 +93,11 @@ export const adminApi = {
   updateTemplate: (id: string, body: Partial<TemplateInput>) =>
     authed<Template>(`/admin/exam-templates/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
   topicTree: () => authed<TopicTree>('/admin/topics/tree'),
+  updateNode: (kind: 'categories' | 'groups' | 'topics', id: string, body: { is_active?: boolean; name?: string }) =>
+    authed<unknown>(kind === 'topics' ? `/admin/topics/${encodeURIComponent(id)}` : `/admin/topics/${kind}/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body,
+    }),
   /** Public probes: `ready` answers 503 with the failing checks when the database or migrations are not ready. */
   health: () => request<{ status: string }>('/health'),
   ready: () => request<Readiness>('/ready'),
