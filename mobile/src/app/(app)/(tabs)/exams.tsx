@@ -66,11 +66,12 @@ export default function ExamsScreen() {
           {items.map((e) => (
             <ExamCard key={e.id} exam={e} />
           ))}
-          {data && data.items.length < data.total ? (
-            <Button variant="secondary" title="Load more" onPress={() => setPages((p) => p + 1)} />
-          ) : null}
         </>
       )}
+      {/* Filtering is local, so older matches may still be on later pages. */}
+      {data && data.items.length < data.total ? (
+        <Button variant="secondary" title="Load more" onPress={() => setPages((p) => p + 1)} />
+      ) : null}
     </Page>
   );
 }
