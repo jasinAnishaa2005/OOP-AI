@@ -39,6 +39,7 @@ export function useSitting(examId: string) {
   const inflight = useRef<Promise<void> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const done = useRef(false);
+  const alive = useRef(true); // false once the exam screen has closed
   const flushRef = useRef<() => Promise<void>>(async () => undefined);
 
   const finish = useCallback(() => {
@@ -89,7 +90,8 @@ export function useSitting(examId: string) {
 
   const schedule = useCallback((ms: number) => {
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void flushRef.current(), ms);
+    // A closed screen must not keep retrying: its later sequence numbers would beat a resumed screen's newer answers.
+    if (alive.current) timer.current = setTimeout(() => void flushRef.current(), ms);
   }, []);
 
   const flush = useCallback(async (): Promise<void> => {
@@ -223,7 +225,9 @@ export function useSitting(examId: string) {
     });
     return () => {
       sub.remove();
-      void flushRef.current();
+      void flushRef.current(); // one last save; failures are not retried from a closed screen
+      alive.current = false;
+      if (timer.current) clearTimeout(timer.current);
     };
   }, []);
 
