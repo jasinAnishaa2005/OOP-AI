@@ -84,7 +84,8 @@ function TemplateForm({ initial, template }: { initial: Form; template?: Templat
       name: f.name.trim(),
       description: f.description.trim() || null,
       difficulty: f.difficulty,
-      difficulty_mix: f.mix,
+      // The mix only applies to mixed presets; a hidden, half-edited mix must not block saving.
+      difficulty_mix: f.difficulty === 'mixed' ? f.mix : (template?.difficulty_mix ?? DEFAULT_MIX),
       duration_minutes: f.duration,
       sections,
       sort_order: f.sortOrder,
