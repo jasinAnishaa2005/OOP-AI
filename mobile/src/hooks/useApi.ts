@@ -81,7 +81,9 @@ export function useApi<T>(
   // keepPrevious: show the last data while new arguments load (e.g. Load more), so lists don't blank and lose scroll.
   const stale = keepPrevious && !current && loaded.data !== undefined;
   const data = current?.data ?? (stale ? loaded.data : undefined);
-  const shouldPoll = enabled && !!pollMs && data !== undefined && (poll ? poll(data) : true);
+  // Polling waits for the current arguments' data, so it never supersedes their first load.
+  const polled = current?.data;
+  const shouldPoll = enabled && !!pollMs && polled !== undefined && (poll ? poll(polled) : true);
   useEffect(() => {
     if (!shouldPoll) return;
     const timer = setInterval(() => void fetchFor(key, true), pollMs);
