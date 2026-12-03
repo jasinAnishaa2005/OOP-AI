@@ -224,6 +224,7 @@ export function useSitting(examId: string) {
   }, [started, secondsLeft]);
 
   useEffect(() => {
+    const queue = pending.current; // the same Map for the hook's lifetime
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') void flushRef.current();
     });
@@ -232,7 +233,7 @@ export function useSitting(examId: string) {
       alive.current = false;
       if (timer.current) clearTimeout(timer.current);
       // A submission in progress sends the remaining edits itself.
-      if (done.current || submitInflight.current || pending.current.size === 0) return;
+      if (done.current || submitInflight.current || queue.size === 0) return;
       // One last save, never retried from a closed screen. Its sequence numbers are taken now, so a resumed
       // screen's later answers still win even if this has to wait for an autosave already on its way.
       const batch = takePending();
