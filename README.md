@@ -126,7 +126,7 @@ Milestone 3 (backend only so far) adds AI exam generation:
   and `GEMINI_API_KEY` in `backend/.env` for real generation.
 - The exam configuration and exam screens are not built yet; they wait for the design reference.
 
-AI evaluation, code execution and analytics are later milestones.
+The exam-taking screens, results screens and production deployment artifacts are still to come.
 
 ## Prerequisites
 
@@ -159,7 +159,26 @@ least one `python -m app.worker` process (more for throughput, on any host) with
 PostgreSQL (`--proxy-headers` makes the per-IP limit see the real client address; without it every request appears to
 come from the proxy). Run `alembic upgrade head` before starting the new version.
 
-API docs: http://localhost:8000/api/docs
+API docs: http://localhost:8000/api/docs (off in production unless `API_DOCS_ENABLED=true`)
+
+### Operations
+
+- `GET /api/health`: liveness. Answers as long as the process serves requests and touches nothing else, so a
+  database outage does not get healthy API processes restarted.
+- `GET /api/ready`: readiness. 200 only when the database answers and its schema is at the migration head this
+  code expects; otherwise 503 with `checks` (`database`, `migrations`: `ok`, `outdated`, `missing`, `error`).
+  Route traffic only to ready instances.
+- Every response carries `X-Request-ID` (taken from the caller or proxy when it is 1-64 letters, digits, `.`, `_`
+  or `-`; generated otherwise) and is logged with it. Logs are one JSON object per line on stdout
+  (`LOG_FORMAT=json`, or `text` for a terminal; `LOG_LEVEL`). Access logs record method, path without the query
+  string, status, duration and client IP, never bodies, headers or tokens.
+- Security headers on every response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`,
+  `Content-Security-Policy: default-src 'none'` (not on the docs page) and `Cache-Control: no-store`; in
+  production also `Strict-Transport-Security`. Serve production only over HTTPS.
+- CI (`.github/workflows/ci.yml`) runs on every pull request: Ruff, `pip-audit`, migrations up/down/up plus
+  `alembic check`, the backend suite on SQLite and PostgreSQL (with the Docker sandbox tests), and mobile lint,
+  type check and `npm audit --audit-level=high`.
 
 In development without SMTP settings, password reset emails (link + reset code) are printed to the server console.
 
@@ -170,7 +189,12 @@ cd backend
 pytest                      # uses SQLite by default
 TEST_DATABASE_URL=postgresql+psycopg://oopai:oopai@localhost:5432/oopai_test pytest   # against PostgreSQL
 ruff check . && ruff format --check .
+pip-audit -r requirements.txt --ignore-vuln CVE-2026-114605 --ignore-vuln CVE-2026-128089
 ```
+
+The two ignored dnspython advisories have no fixed release for Python 3.10 (2.9.x needs 3.11+). dnspython comes
+in through `email-validator`, and its vulnerable DNS-message and zone-file parsing is never reached: email
+addresses are validated without DNS deliverability checks. Drop the ignores when the runtime moves to Python 3.11+.
 
 ### Migrations
 
