@@ -6,6 +6,7 @@ import type { ExamSummary } from '@/api/types';
 import { Button, EmptyState, ErrorState, IconButton, LoadingState, Page, Segmented } from '@/components';
 import { ExamCard } from '@/components/exam';
 import { useApi } from '@/hooks/useApi';
+import { fetchPages } from '@/lib/pages';
 import { plural } from '@/lib/format';
 
 type Filter = 'all' | 'todo' | 'done' | 'failed';
@@ -19,9 +20,9 @@ function bucket(e: ExamSummary): Filter {
 
 export default function ExamsScreen() {
   const [filter, setFilter] = useState<Filter>('all');
-  const [limit, setLimit] = useState(PAGE);
-  const fetcher = useCallback(() => examsApi.list(limit), [limit]);
-  const { data, error, loading, refreshing, reload } = useApi(fetcher, [limit], {
+  const [pages, setPages] = useState(1);
+  const fetcher = useCallback(() => fetchPages(pages, PAGE, (l, o) => examsApi.list(l, o)), [pages]);
+  const { data, error, loading, refreshing, reload } = useApi(fetcher, [pages], {
     pollMs: 4000,
     poll: (d) => d.items.some((e) => e.status === 'pending' || e.status === 'generating'),
   });
@@ -66,7 +67,7 @@ export default function ExamsScreen() {
             <ExamCard key={e.id} exam={e} />
           ))}
           {data && data.items.length < data.total ? (
-            <Button variant="secondary" title="Load more" onPress={() => setLimit((l) => l + PAGE)} />
+            <Button variant="secondary" title="Load more" onPress={() => setPages((p) => p + 1)} />
           ) : null}
         </>
       )}

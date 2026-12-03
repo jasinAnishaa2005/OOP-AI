@@ -6,6 +6,7 @@ import type { ExamStatus } from '@/api/types';
 import { Button, Card, EmptyState, ErrorState, ListRow, LoadingState, Page, Segmented } from '@/components';
 import { StatusBadge } from '@/components/exam';
 import { useApi } from '@/hooks/useApi';
+import { fetchPages } from '@/lib/pages';
 import { DIFFICULTY_LABEL, plural, relativeTime } from '@/lib/format';
 
 type Filter = 'all' | ExamStatus;
@@ -13,9 +14,9 @@ const PAGE = 30;
 
 export default function AdminExamsScreen() {
   const [filter, setFilter] = useState<Filter>('all');
-  const [limit, setLimit] = useState(PAGE);
+  const [pages, setPages] = useState(1);
   const status = filter === 'all' ? undefined : filter;
-  const { data, error, loading, refreshing, reload } = useApi(() => adminApi.exams(status, limit), [status, limit], {
+  const { data, error, loading, refreshing, reload } = useApi(() => fetchPages(pages, PAGE, (l, o) => adminApi.exams(status, l, o)), [status, pages], {
     pollMs: 8000,
     poll: (d) => d.items.some((e) => e.status === 'pending' || e.status === 'generating'),
   });
@@ -26,7 +27,7 @@ export default function AdminExamsScreen() {
         value={filter}
         onChange={(f) => {
           setFilter(f);
-          setLimit(PAGE);
+          setPages(1);
         }}
         options={[
           { value: 'all', label: 'All' },
@@ -55,7 +56,7 @@ export default function AdminExamsScreen() {
           ))}
         </Card>
       )}
-      {data && data.items.length < data.total ? <Button variant="secondary" title="Load more" onPress={() => setLimit((l) => l + PAGE)} /> : null}
+      {data && data.items.length < data.total ? <Button variant="secondary" title="Load more" onPress={() => setPages((p) => p + 1)} /> : null}
     </Page>
   );
 }

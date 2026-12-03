@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { adminApi, type UserFilters } from '@/api/oopai';
 import { AppText, Badge, Button, Card, EmptyState, ErrorState, ListRow, LoadingState, Page, SearchBox, Segmented } from '@/components';
 import { useApi } from '@/hooks/useApi';
+import { fetchPages } from '@/lib/pages';
 import { plural } from '@/lib/format';
 import { colors, spacing } from '@/theme';
 
@@ -15,7 +16,7 @@ export default function AdminUsersScreen() {
   const [query, setQuery] = useState('');
   const [q, setQ] = useState('');
   const [role, setRole] = useState<RoleFilter>('all');
-  const [limit, setLimit] = useState(PAGE);
+  const [pages, setPages] = useState(1);
 
   useEffect(() => {
     const t = setTimeout(() => setQ(query.trim()), 350);
@@ -27,7 +28,7 @@ export default function AdminUsersScreen() {
     role: role === 'student' || role === 'admin' ? role : undefined,
     is_active: role === 'blocked' ? false : undefined,
   };
-  const { data, error, loading, refreshing, reload } = useApi(() => adminApi.users(filters, limit), [filters, limit]);
+  const { data, error, loading, refreshing, reload } = useApi(() => fetchPages(pages, PAGE, (l, o) => adminApi.users(filters, l, o)), [filters, pages]);
 
   return (
     <Page back eyebrow="Admin" title="Users" subtitle={data ? plural(data.total, 'user') : undefined} refreshing={refreshing} onRefresh={reload}>
@@ -36,7 +37,7 @@ export default function AdminUsersScreen() {
         value={role}
         onChange={(r) => {
           setRole(r);
-          setLimit(PAGE);
+          setPages(1);
         }}
         options={[
           { value: 'all', label: 'All' },
@@ -71,7 +72,7 @@ export default function AdminUsersScreen() {
         </Card>
       )}
       {data && data.items.length < data.total ? (
-        <Button variant="secondary" title="Load more" onPress={() => setLimit((l) => l + PAGE)} />
+        <Button variant="secondary" title="Load more" onPress={() => setPages((p) => p + 1)} />
       ) : null}
       {error && data ? (
         <AppText variant="caption" color={colors.error}>

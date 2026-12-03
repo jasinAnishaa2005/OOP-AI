@@ -6,6 +6,7 @@ import type { Difficulty, QuestionType } from '@/api/types';
 import { AppText, Button, Chip, EmptyState, ErrorState, LoadingState, Page } from '@/components';
 import { QuestionReview } from '@/components/exam';
 import { useApi } from '@/hooks/useApi';
+import { fetchPages } from '@/lib/pages';
 import { DIFFICULTIES, DIFFICULTY_LABEL, QUESTION_TYPES, QUESTION_TYPE_SHORT, plural, shortDate } from '@/lib/format';
 import { colors, spacing } from '@/theme';
 
@@ -13,13 +14,13 @@ const PAGE = 20;
 
 export default function MistakesScreen() {
   const [filters, setFilters] = useState<MistakeFilters>({});
-  const [limit, setLimit] = useState(PAGE);
+  const [pages, setPages] = useState(1);
   const tree = useApi(useCallback(() => topicsApi.tree(), []), []);
-  const fetcher = useCallback(() => meApi.mistakes(filters, limit), [filters, limit]);
-  const { data, error, loading, refreshing, reload } = useApi(fetcher, [filters, limit]);
+  const fetcher = useCallback(() => fetchPages(pages, PAGE, (l, o) => meApi.mistakes(filters, l, o)), [filters, pages]);
+  const { data, error, loading, refreshing, reload } = useApi(fetcher, [filters, pages]);
 
   const set = (patch: MistakeFilters) => {
-    setLimit(PAGE);
+    setPages(1);
     setFilters((f) => ({ ...f, ...patch }));
   };
   const active = Object.values(filters).some(Boolean);
@@ -62,7 +63,7 @@ export default function MistakesScreen() {
             ))}
           </ScrollView>
         ) : null}
-        {active ? <Button variant="link" title="Clear filters" onPress={() => { setLimit(PAGE); setFilters({}); }} /> : null}
+        {active ? <Button variant="link" title="Clear filters" onPress={() => { setPages(1); setFilters({}); }} /> : null}
       </View>
 
       {loading ? (
@@ -84,7 +85,7 @@ export default function MistakesScreen() {
             />
           ))}
           {data.items.length < data.total ? (
-            <Button variant="secondary" title="Load more" onPress={() => setLimit((l) => l + PAGE)} />
+            <Button variant="secondary" title="Load more" onPress={() => setPages((p) => p + 1)} />
           ) : (
             <AppText variant="caption" color={colors.textMuted} align="center">
               That’s all of them.
