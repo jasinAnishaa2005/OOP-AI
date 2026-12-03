@@ -31,18 +31,32 @@ function humanize(field: string): string {
   return field.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
-type RequestOptions = {
+export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   token?: string | null;
+  headers?: Record<string, string>;
+  /** Query parameters; undefined, null and empty values are left out. */
+  query?: Record<string, string | number | boolean | null | undefined>;
 };
 
-export async function request<T>(path: string, { method = 'GET', body, token }: RequestOptions = {}): Promise<T> {
+function withQuery(path: string, query: RequestOptions['query']): string {
+  const parts = Object.entries(query ?? {})
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
+  return parts.length ? `${path}?${parts.join('&')}` : path;
+}
+
+export async function request<T>(
+  path: string,
+  { method = 'GET', body, token, headers, query }: RequestOptions = {},
+): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, {
+    response = await fetch(`${API_URL}${withQuery(path, query)}`, {
       method,
       headers: {
+        ...headers,
         Accept: 'application/json',
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
