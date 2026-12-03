@@ -4,6 +4,7 @@
 import json
 import shutil
 import subprocess
+import time
 
 import httpx
 import pytest
@@ -68,10 +69,20 @@ class FakeSandbox:
             "package shop.core;\npublic class Cart { public static void main(String[] a) {} }",
             ("Cart.java", "shop.core.Cart"),
         ),
+        (
+            "public record R(@Tags({1, 2}) int x) { public static void main(String[] a) {} }",
+            ("R.java", "R"),
+        ),
     ],
 )
 def test_file_and_main_class(source, expected):
     assert file_and_main_class(source) == expected
+
+
+def test_unterminated_text_block_scans_in_linear_time():
+    started = time.monotonic()
+    assert file_and_main_class('class A { String s = """' + "\n" * 5000 + "}") == ("Main.java", None)
+    assert time.monotonic() - started < 1
 
 
 # ---------- Real Docker isolation ----------
