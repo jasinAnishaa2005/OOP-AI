@@ -177,6 +177,14 @@ def test_admin_manages_templates(client, seeded, admin, student):
     assert res.status_code == 422 and "at least 13 minutes" in res.json()["detail"]
 
 
+def test_admin_creates_hidden_ordered_template(client, seeded, admin, student):
+    body = {"name": "Hidden Draft", "duration_minutes": 20, "sections": [sec("mcq", 5, 2)], "sort_order": 0}
+    res = client.post("/api/admin/exam-templates", json={**body, "is_active": False}, headers=admin)
+    assert res.status_code == 201, res.text
+    assert res.json()["is_active"] is False and res.json()["sort_order"] == 0
+    assert "hidden-draft" not in [t["slug"] for t in client.get("/api/exams/templates", headers=student).json()]
+
+
 # ---------- Validation ----------
 
 
