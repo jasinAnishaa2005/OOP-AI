@@ -16,7 +16,7 @@ export default function AdminExamsScreen() {
   const [filter, setFilter] = useState<Filter>('all');
   const [pages, setPages] = useState(1);
   const status = filter === 'all' ? undefined : filter;
-  const { data, error, loading, refreshing, reload } = useApi(() => fetchPages(pages, PAGE, (l, o) => adminApi.exams(status, l, o)), [status, pages], {
+  const { data, error, loading, refreshing, reload } = useApi(() => fetchPages(pages, PAGE, (l, o) => adminApi.exams(status, l, o)), [status, pages], { keepPrevious: true,
     pollMs: 8000,
     poll: (d) => d.items.some((e) => e.status === 'pending' || e.status === 'generating'),
   });

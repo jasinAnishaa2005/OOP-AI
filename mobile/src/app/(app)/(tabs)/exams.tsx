@@ -22,7 +22,7 @@ export default function ExamsScreen() {
   const [filter, setFilter] = useState<Filter>('all');
   const [pages, setPages] = useState(1);
   const fetcher = useCallback(() => fetchPages(pages, PAGE, (l, o) => examsApi.list(l, o)), [pages]);
-  const { data, error, loading, refreshing, reload } = useApi(fetcher, [pages], {
+  const { data, error, loading, refreshing, reload } = useApi(fetcher, [pages], { keepPrevious: true,
     pollMs: 4000,
     poll: (d) => d.items.some((e) => e.status === 'pending' || e.status === 'generating'),
   });

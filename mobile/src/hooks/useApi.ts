@@ -28,9 +28,9 @@ type Loaded<T> = { key: string; data?: T; error: string | null };
 export function useApi<T>(
   fetcher: () => Promise<T>,
   deps: unknown[],
-  options: { pollMs?: number; poll?: (data: T) => boolean; enabled?: boolean } = {},
+  options: { pollMs?: number; poll?: (data: T) => boolean; enabled?: boolean; keepPrevious?: boolean } = {},
 ): ApiState<T> {
-  const { pollMs, poll, enabled = true } = options;
+  const { pollMs, poll, enabled = true, keepPrevious = false } = options;
   const key = JSON.stringify(deps);
   const [loaded, setLoaded] = useState<Loaded<T>>({ key: '', error: null });
   const [refreshing, setRefreshing] = useState(false);
@@ -78,7 +78,9 @@ export function useApi<T>(
   );
 
   const current = loaded.key === key ? loaded : undefined;
-  const data = current?.data;
+  // keepPrevious: show the last data while new arguments load (e.g. Load more), so lists don't blank and lose scroll.
+  const stale = keepPrevious && !current && loaded.data !== undefined;
+  const data = current?.data ?? (stale ? loaded.data : undefined);
   const shouldPoll = enabled && !!pollMs && data !== undefined && (poll ? poll(data) : true);
   useEffect(() => {
     if (!shouldPoll) return;
@@ -93,5 +95,5 @@ export function useApi<T>(
   }, [fetchFor, key]);
   const setData = useCallback((value: T) => setLoaded({ key, data: value, error: null }), [key]);
 
-  return { data, error: current?.error ?? null, loading: enabled && !current, refreshing, reload, setData };
+  return { data, error: current?.error ?? null, loading: enabled && !current && !stale, refreshing, reload, setData };
 }

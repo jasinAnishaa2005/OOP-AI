@@ -17,7 +17,7 @@ export default function MistakesScreen() {
   const [pages, setPages] = useState(1);
   const tree = useApi(useCallback(() => topicsApi.tree(), []), []);
   const fetcher = useCallback(() => fetchPages(pages, PAGE, (l, o) => meApi.mistakes(filters, l, o)), [filters, pages]);
-  const { data, error, loading, refreshing, reload } = useApi(fetcher, [filters, pages]);
+  const { data, error, loading, refreshing, reload } = useApi(fetcher, [filters, pages], { keepPrevious: true });
 
   const set = (patch: MistakeFilters) => {
     setPages(1);

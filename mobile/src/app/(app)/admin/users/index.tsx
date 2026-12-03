@@ -28,7 +28,7 @@ export default function AdminUsersScreen() {
     role: role === 'student' || role === 'admin' ? role : undefined,
     is_active: role === 'blocked' ? false : undefined,
   };
-  const { data, error, loading, refreshing, reload } = useApi(() => fetchPages(pages, PAGE, (l, o) => adminApi.users(filters, l, o)), [filters, pages]);
+  const { data, error, loading, refreshing, reload } = useApi(() => fetchPages(pages, PAGE, (l, o) => adminApi.users(filters, l, o)), [filters, pages], { keepPrevious: true });
 
   return (
     <Page back eyebrow="Admin" title="Users" subtitle={data ? plural(data.total, 'user') : undefined} refreshing={refreshing} onRefresh={reload}>
