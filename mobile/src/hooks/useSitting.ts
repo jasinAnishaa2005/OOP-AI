@@ -41,6 +41,7 @@ export function useSitting(examId: string) {
   const done = useRef(false);
   const alive = useRef(true); // false once the exam screen has closed
   const flushRef = useRef<() => Promise<void>>(async () => undefined);
+  const submitInflight = useRef(false);
 
   const finish = useCallback(() => {
     if (done.current) return;
@@ -151,7 +152,9 @@ export function useSitting(examId: string) {
   );
 
   const submit = useCallback(async () => {
-    if (done.current) return;
+    // The countdown keeps firing at zero; a second, empty submit must not overtake the one carrying the final edits.
+    if (done.current || submitInflight.current) return;
+    submitInflight.current = true;
     if (timer.current) clearTimeout(timer.current);
     setSubmitting(true);
     setSubmitError(null);
@@ -169,6 +172,7 @@ export function useSitting(examId: string) {
         requeue(batch); // a second attempt still sends these edits
       }
     } finally {
+      submitInflight.current = false;
       setSubmitting(false);
     }
   }, [examId, finish, takePending, requeue]);
