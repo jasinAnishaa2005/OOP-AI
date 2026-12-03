@@ -4,6 +4,8 @@ from app.models.exam import (
     ExamGenerationRequest,
     ExamQuestion,
     ExamQuestionKey,
+    ExamResponse,
+    ExamSitting,
     ExamTemplate,
     ExamTopic,
 )
@@ -17,6 +19,8 @@ __all__ = [
     "ExamGenerationRequest",
     "ExamQuestion",
     "ExamQuestionKey",
+    "ExamResponse",
+    "ExamSitting",
     "ExamTemplate",
     "ExamTopic",
     "PasswordResetToken",

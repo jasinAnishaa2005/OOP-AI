@@ -86,6 +86,15 @@ def template_id(slug: str) -> str:
         return str(db.scalars(select(ExamTemplate.id).where(ExamTemplate.slug == slug)).one())
 
 
+def opened(client, headers: dict, exam_id: str) -> dict:
+    """The exam as the student sees it once started: questions are only shown after the timer starts."""
+    exam = client.get(f"/api/exams/{exam_id}", headers=headers).json()
+    if exam["status"] == "ready" and exam["sitting_status"] is None:
+        assert client.post(f"/api/exams/{exam_id}/sitting", headers=headers).status_code == 200
+        exam = client.get(f"/api/exams/{exam_id}", headers=headers).json()
+    return exam
+
+
 def custom(topics: dict, sections: list[dict], duration: int = 60, **extra) -> dict:
     return {"topics": topics, "sections": sections, "duration_minutes": duration, **extra}
 
@@ -242,7 +251,7 @@ def test_preset_exam_generated_with_default_mix(client, seeded, student):
         "/api/exams", json={"template_id": template_id("quick-quiz"), "topics": {"topic_ids": ids}}, headers=student
     )
     assert res.status_code == 202, res.text
-    exam = client.get(f"/api/exams/{res.json()['id']}", headers=student).json()
+    exam = opened(client, student, res.json()["id"])
     assert exam["status"] == "ready" and exam["title"] == "Quick Quiz"
     assert exam["total_marks"] == 10 and exam["duration_minutes"] == 15 and exam["template_id"]
     questions = exam["questions"]
@@ -265,7 +274,7 @@ def test_preset_with_overrides(client, seeded, student):
         },
         headers=student,
     )
-    exam = client.get(f"/api/exams/{res.json()['id']}", headers=student).json()
+    exam = opened(client, student, res.json()["id"])
     assert exam["title"] == "My hard quiz" and exam["duration_minutes"] == 25
     assert {q["difficulty"] for q in exam["questions"]} == {"hard"}
 
@@ -280,7 +289,7 @@ def test_custom_mixed_exam_all_question_types(client, seeded, student):
     res = client.post("/api/exams", json=body, headers=student)
     assert res.status_code == 202, res.text
     assert res.json()["exam_type"] == "mixed" and res.json()["total_marks"] == 4 + 10 + 8 + 12
-    exam = client.get(f"/api/exams/{res.json()['id']}", headers=student).json()
+    exam = opened(client, student, res.json()["id"])
     assert exam["status"] == "ready" and exam["topic_count"] == 13
     qs = exam["questions"]
     assert [q["position"] for q in qs] == list(range(1, 9))
@@ -340,7 +349,7 @@ def test_invalid_json_is_retried_with_feedback(client, seeded, student, provider
     exam_id = client.post(
         "/api/exams", json=custom({"topic_ids": topic_ids("Coupling")}, [sec("mcq", 2, 1)]), headers=student
     ).json()["id"]
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready"
+    assert opened(client, student, exam_id)["status"] == "ready"
     assert len(gen.requests) == 2 and "previous response was rejected" in gen.requests[1].prompt
 
 
@@ -359,7 +368,7 @@ def test_invalid_output_rejected_then_recovers(client, seeded, student, provider
     exam_id = client.post(
         "/api/exams", json=custom({"topic_ids": topic_ids("Coupling")}, [sec("mcq", 2, 1)]), headers=student
     ).json()["id"]
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready"
+    assert opened(client, student, exam_id)["status"] == "ready"
     assert len(gen.requests) == 2
 
 
@@ -374,7 +383,7 @@ def test_wrong_rubric_marks_and_non_java_code_rejected(client, seeded, student, 
     exam_id = client.post(
         "/api/exams", json=custom({"topic_ids": topic_ids("Coupling")}, [sec("code_analysis", 1, 6)]), headers=student
     ).json()["id"]
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "failed" and exam["questions"] == []
     assert exam["failure_reason"] == "The AI could not produce valid questions for this exam. Please retry."
     errors = gen.requests[1].prompt
@@ -387,7 +396,7 @@ def test_transient_errors_retried_then_fail_safely(client, seeded, student, admi
     exam_id = client.post(
         "/api/exams", json=custom({"topic_ids": topic_ids("Coupling")}, [sec("mcq", 2, 1)]), headers=student
     ).json()["id"]
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "failed" and "unavailable" in exam["failure_reason"]
     assert "503" not in exam["failure_reason"]
     attempts = client.get(f"/api/admin/exams/{exam_id}", headers=admin).json()["attempts"]
@@ -401,7 +410,7 @@ def test_permanent_error_not_retried(client, seeded, student, provider):
     exam_id = client.post(
         "/api/exams", json=custom({"topic_ids": topic_ids("Coupling")}, [sec("mcq", 2, 1)]), headers=student
     ).json()["id"]
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "failed"
+    assert opened(client, student, exam_id)["status"] == "failed"
     assert len(gen.requests) == 1
 
 
@@ -410,7 +419,7 @@ def test_partial_failure_stores_nothing(client, seeded, student, provider):
     provider(_first_ok_then_fail(err))
     body = custom({"topic_ids": topic_ids("Coupling", "Cohesion")}, [sec("mcq", 2, 1), sec("theory", 1, 4)])
     exam_id = client.post("/api/exams", json=body, headers=student).json()["id"]
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "failed" and exam["questions"] == []
     with SessionLocal() as db:
         assert db.get(Exam, uuid.UUID(exam_id)).questions == []
@@ -432,7 +441,7 @@ def test_unexpected_crash_marks_failed(client, seeded, student, provider):
     exam_id = client.post(
         "/api/exams", json=custom({"topic_ids": topic_ids("Coupling")}, [sec("mcq", 2, 1)]), headers=student
     ).json()["id"]
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "failed" and "secret" not in exam["failure_reason"]
 
 
@@ -445,7 +454,7 @@ def test_retry_failed_exam(client, seeded, student, provider):
     provider(ScriptedGenerator())
     res = client.post(f"/api/exams/{exam_id}/retry", headers=student)
     assert res.status_code == 202
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "ready" and len(exam["questions"]) == 2
     assert client.post(f"/api/exams/{exam_id}/retry", headers=student).status_code == 409
 
@@ -455,7 +464,7 @@ def test_large_section_split_into_batches(client, seeded, student, provider):
     body = custom({"category_ids": [category_id("SOLID Principles")]}, [sec("mcq", 25, 1)], duration=30)
     exam_id = client.post("/api/exams", json=body, headers=student).json()["id"]
     assert [len(r.slots) for r in gen.requests] == [10, 10, 5]
-    assert len(client.get(f"/api/exams/{exam_id}", headers=student).json()["questions"]) == 25
+    assert len(opened(client, student, exam_id)["questions"]) == 25
 
 
 def test_gemini_not_configured_returns_503(client, seeded, student, monkeypatch):
@@ -527,10 +536,10 @@ def test_failed_generations_do_not_use_daily_quota(client, seeded, student, prov
     exam_id = client.post(
         "/api/exams", json=custom({"topic_ids": topic_ids("Coupling")}, [sec("mcq", 2, 1)]), headers=student
     ).json()["id"]
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "failed"
+    assert opened(client, student, exam_id)["status"] == "failed"
     for expected in ("failed", "ready"):  # each failed run released its slot
         assert client.post(f"/api/exams/{exam_id}/retry", headers=student).status_code == 202
-        assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == expected
+        assert opened(client, student, exam_id)["status"] == expected
     res = client.post(f"/api/exams/{exam_id}/retry", headers=student)
     assert res.status_code == 409  # ready exams cannot be regenerated
     body = custom({"topic_ids": topic_ids("Coupling")}, [sec("mcq", 2, 1)])
@@ -546,7 +555,7 @@ def test_generation_runs_once_and_late_failure_keeps_ready_exam(client, seeded, 
     run_generation(uuid.UUID(exam_id), gen)  # a second worker for the same exam does nothing
     assert len(gen.requests) == calls
     _fail(uuid.UUID(exam_id), "late failure")
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "ready" and len(exam["questions"]) == 2
 
 
@@ -582,11 +591,11 @@ def test_superseded_run_stops_without_storing_or_failing(client, seeded, student
     old = TakenOver()
     run_generation(uuid.UUID(exam_id), old)
     assert len(old.requests) == 1  # stopped after its first batch instead of finishing all batches
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "pending" and exam["failure_reason"] is None
 
     run_generation(uuid.UUID(exam_id), ScriptedGenerator())
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "ready" and [q["position"] for q in exam["questions"]] == list(range(1, 13))
 
 

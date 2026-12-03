@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.core.rate_limit import limiter
 from app.db import SessionLocal
 from app.services.exam_generation import claim_next_pending, recover_stuck_exams, run_generation
+from app.services.sittings import expire_overdue_sittings
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class GenerationRecovery:
                 self._in_flight.add(exam_id)
             self._pool.submit(self._run, exam_id)
             submitted.append(exam_id)
+        expire_overdue_sittings()
         limiter.purge_expired()
         return submitted
 
@@ -99,9 +101,12 @@ class GenerationWorker:
 
     def poll(self) -> list[uuid.UUID]:
         """One scheduling pass: recover abandoned exams when due, then start pending ones up to capacity."""
-        if self.recovery_enabled and time.monotonic() >= self._next_recovery:
+        if time.monotonic() >= self._next_recovery:
             self._next_recovery = time.monotonic() + self.recovery_interval
-            recover_stuck_exams()
+            if self.recovery_enabled:
+                recover_stuck_exams()
+            # Auto-submitting overdue exams is not generation recovery: it always runs.
+            expire_overdue_sittings()
             limiter.purge_expired()
         free = self.capacity - len(self.in_flight)
         if free <= 0 or self._stop.is_set():
