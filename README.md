@@ -105,7 +105,17 @@ Milestone 3 (backend only so far) adds AI exam generation:
   Exam creation and retry are limited per student. Limits need at least 1 request and a period of at
   least 1 (e.g. `10/minute`, `5 per 2 hours`); anything else stops the server at startup.
 - Admin API: `GET/POST/PATCH /api/admin/exam-templates`, `GET /api/admin/exams`, `GET /api/admin/exams/{id}`
-  (includes answers, marking guides and the log of AI attempts).
+  (includes answers, marking guides and the log of AI attempts). Users: `GET /api/admin/users` (search `q` over
+  email, name and student ID; filter `role`, `is_active`; paged), `GET /api/admin/users/{id}` (with exam counts and
+  average score) and `PATCH /api/admin/users/{id}` (`role`, `is_active`; blocking signs the user out everywhere at
+  once; administrators cannot demote or block themselves). `GET /api/admin/stats`: counts of users, exams,
+  sittings, marking states and AI calls in the last 24 hours.
+- Progress (`/api/me/...`): `results` lists submitted exams newest first with marking status and score;
+  `mistakes` lists every question of a marked exam that lost marks, with the student's answer, feedback, answer
+  key and explanation (filter by `topic_id`, `category_id`, `question_type`, `difficulty`; paged); `analytics`
+  gives the average and best percentage, a trend of the last 20 marked exams, breakdowns by category, chapter,
+  topic, question type and difficulty (weakest first) and the 5 weakest topics. Only marked exams count, and
+  scores are never shown before marking.
 - The server plans every question slot (type, difficulty, marks, topic) from the selected topics only; the AI
   fills the slots in a fixed JSON schema. Output is validated (slot/topic/count, rubric marks, 4 distinct MCQ
   options, Java code, no duplicates); invalid output and transient provider errors are retried
