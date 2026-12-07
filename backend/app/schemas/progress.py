@@ -5,11 +5,14 @@ from pydantic import BaseModel
 
 from app.schemas.exams import ExamDifficulty, QuestionOut
 from app.schemas.results import Breakdown, CriterionResult, MarkingStatus
+from app.schemas.topics import TopicPath
 
 
 class ResultSummary(BaseModel):
     exam_id: uuid.UUID
     title: str
+    topic_count: int
+    topics_preview: list[TopicPath]
     exam_type: str
     difficulty: ExamDifficulty
     submitted_at: datetime
