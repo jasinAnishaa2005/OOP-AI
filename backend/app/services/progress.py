@@ -19,7 +19,7 @@ from app.models import (
 )
 from app.schemas import progress as ps
 from app.schemas.exams import QUESTION_TYPE_LABELS
-from app.services.exams import _question
+from app.services.exams import EXAM_TOPIC_PATHS, QUESTION_TOPIC, TOPICS_PREVIEW, _question, load_path, topic_paths
 from app.services.results import DIFFICULTY_LABELS, _pct
 
 TREND_POINTS = 20
@@ -33,6 +33,7 @@ def list_results(db: Session, user: User, limit: int, offset: int) -> ps.ResultL
         select(ExamSitting, Exam)
         .join(Exam, Exam.id == ExamSitting.exam_id)
         .where(*where)
+        .options(load_path(ExamSitting.exam, *EXAM_TOPIC_PATHS))
         .order_by(ExamSitting.submitted_at.desc(), ExamSitting.id)
         .limit(limit)
         .offset(offset)
@@ -41,6 +42,8 @@ def list_results(db: Session, user: User, limit: int, offset: int) -> ps.ResultL
         ps.ResultSummary(
             exam_id=exam.id,
             title=exam.title,
+            topic_count=len(exam.topic_links),
+            topics_preview=topic_paths(exam, TOPICS_PREVIEW),
             exam_type=exam.exam_type,
             difficulty=exam.difficulty,
             submitted_at=sitting.submitted_at,
@@ -107,7 +110,7 @@ def list_mistakes(
         for q in db.scalars(
             select(ExamQuestion)
             .where(ExamQuestion.id.in_(question_ids))
-            .options(selectinload(ExamQuestion.topic), selectinload(ExamQuestion.key))
+            .options(load_path(*QUESTION_TOPIC), selectinload(ExamQuestion.key))
         )
     }
     answers = {
