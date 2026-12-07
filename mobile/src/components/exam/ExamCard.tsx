@@ -21,7 +21,7 @@ export function StatusBadge({ exam }: { exam: ExamSummary }) {
 export function ExamCard({ exam }: { exam: ExamSummary }) {
   const name = examHeadline(exam);
   return (
-    <Card onPress={() => router.push(examRoute(exam))} accessibilityLabel={`${name}, ${EXAM_STATUS_LABEL[exam.status]}`}>
+    <Card onPress={() => router.push(examRoute(exam))} accessibilityLabel={`${name}, ${exam.title}, ${EXAM_STATUS_LABEL[exam.status]}`}>
       <View style={styles.cardHead}>
         <View style={styles.flex}>
           <AppText variant="h2" numberOfLines={2}>

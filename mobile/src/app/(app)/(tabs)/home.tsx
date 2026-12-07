@@ -79,13 +79,13 @@ export default function HomeScreen() {
       ) : data && a ? (
         <>
           {active.map((e) => (
-            <Card key={e.id} tone="paper" onPress={() => router.push(examRoute(e))} accessibilityLabel={`Resume ${examHeadline(e)}`}>
+            <Card key={e.id} tone="paper" onPress={() => router.push(examRoute(e))} accessibilityLabel={`Resume ${examHeadline(e)}, ${e.title}`}>
               <View style={styles.row}>
                 <Icon name="clock" size={22} color={colors.warning} />
                 <View style={styles.flex}>
                   <AppText variant="bodyBold">Exam in progress</AppText>
                   <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
-                    {examHeadline(e)}
+                    {examHeadline(e)} · {e.title}
                   </AppText>
                 </View>
                 <Badge label="Resume" tone="warning" />
