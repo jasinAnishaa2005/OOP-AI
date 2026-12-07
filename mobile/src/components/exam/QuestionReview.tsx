@@ -106,7 +106,7 @@ export function QuestionReview({ item, number, initiallyOpen = false, showTrail 
         style={styles.head}>
         <View style={styles.flex}>
           {item.context ? (
-            <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
+            <AppText variant="caption" color={colors.textMuted}>
               {item.context}
             </AppText>
           ) : null}

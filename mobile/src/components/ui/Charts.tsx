@@ -58,7 +58,7 @@ export function BarList({ items }: { items: BarItem[] }) {
       {items.map((item) => (
         <View key={item.key} style={styles.bar} accessibilityLabel={`${item.label}: ${item.percentage.toFixed(0)} percent`}>
           <View style={styles.barHead}>
-            <AppText variant="body" style={styles.flex} numberOfLines={2}>
+            <AppText variant="body" style={styles.flex}>
               {item.label}
             </AppText>
             <AppText variant="bodyBold" color={scoreColor(item.percentage)}>

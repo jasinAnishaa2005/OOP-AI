@@ -21,7 +21,7 @@ import {
 } from '@/components';
 import { QuestionReview } from '@/components/exam';
 import { errorMessage, useApi } from '@/hooks/useApi';
-import { dateTime, grade, marks, pct } from '@/lib/format';
+import { dateTime, grade, marks } from '@/lib/format';
 import { topicHeadline, topicSubline } from '@/lib/topics';
 import { colors, spacing } from '@/theme';
 
@@ -124,10 +124,9 @@ export default function ResultScreen() {
         <>
           <Card stitched>
             <View style={styles.score}>
-              <ScoreRing percentage={percentage} label={grade(percentage)} />
+              <ScoreRing percentage={percentage} label={grade(percentage)} size={156} />
               <View style={styles.scoreText}>
-                <AppText variant="display">{pct(percentage)}</AppText>
-                <AppText variant="bodyBold" color={colors.textSecondary}>
+                <AppText variant="h2" color={colors.textSecondary}>
                   {marks(result.score ?? 0)} of {marks(result.total_marks)} marks
                 </AppText>
               </View>

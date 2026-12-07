@@ -139,11 +139,11 @@ export function ListRow({
         </View>
       ) : null}
       <View style={styles.flex}>
-        <AppText variant="bodyBold" numberOfLines={2}>
+        <AppText variant="bodyBold">
           {title}
         </AppText>
         {subtitle ? (
-          <AppText variant="caption" color={colors.textMuted} numberOfLines={2}>
+          <AppText variant="caption" color={colors.textMuted}>
             {subtitle}
           </AppText>
         ) : null}

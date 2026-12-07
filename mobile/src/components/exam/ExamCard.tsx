@@ -24,10 +24,10 @@ export function ExamCard({ exam }: { exam: ExamSummary }) {
     <Card onPress={() => router.push(examRoute(exam))} accessibilityLabel={`${name}, ${exam.title}, ${EXAM_STATUS_LABEL[exam.status]}`}>
       <View style={styles.cardHead}>
         <View style={styles.flex}>
-          <AppText variant="h2" numberOfLines={2}>
+          <AppText variant="h2">
             {name}
           </AppText>
-          <AppText variant="caption" color={colors.accent} numberOfLines={1}>
+          <AppText variant="caption" color={colors.accent}>
             {topicSubline(exam.topics_preview, exam.topic_count)}
           </AppText>
         </View>

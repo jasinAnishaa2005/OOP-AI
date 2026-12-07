@@ -84,7 +84,7 @@ export default function HomeScreen() {
                 <Icon name="clock" size={22} color={colors.warning} />
                 <View style={styles.flex}>
                   <AppText variant="bodyBold">Exam in progress</AppText>
-                  <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
+                  <AppText variant="caption" color={colors.textMuted}>
                     {examHeadline(e)} · {e.title}
                   </AppText>
                 </View>
@@ -106,7 +106,7 @@ export default function HomeScreen() {
               </AppText>
               {a.weakest_topics.slice(0, 3).map((t) => (
                 <View key={t.key} style={styles.weak}>
-                  <AppText variant="body" style={styles.flex} numberOfLines={1}>
+                  <AppText variant="body" style={styles.flex}>
                     {t.label}
                   </AppText>
                   <AppText variant="bodyBold" color={colors.error}>
