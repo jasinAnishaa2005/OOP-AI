@@ -15,10 +15,10 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import get_settings
 from app.core.time import as_utc, utcnow
 from app.db import SessionLocal
-from app.models import Exam, ExamQuestion, ExamResponse, ExamSitting, User
+from app.models import Exam, ExamResponse, ExamSitting, User
 from app.schemas import sittings as ss
 from app.services import exams as exam_service
-from app.services.exams import ExamError
+from app.services.exams import EXAM_TOPIC_PATHS, QUESTION_TOPIC, ExamError, load_path
 
 
 def _grace() -> timedelta:
@@ -35,7 +35,8 @@ def _load(db: Session, user: User, exam_id: uuid.UUID) -> ExamSitting:
         .where(ExamSitting.exam_id == exam_id, ExamSitting.user_id == user.id)
         .options(
             selectinload(ExamSitting.responses),
-            selectinload(ExamSitting.exam).selectinload(Exam.questions).selectinload(ExamQuestion.topic),
+            load_path(ExamSitting.exam, *EXAM_TOPIC_PATHS),
+            load_path(ExamSitting.exam, Exam.questions, *QUESTION_TOPIC),
         )
         .execution_options(populate_existing=True)
     ).first()
@@ -229,6 +230,7 @@ def sitting_out(sitting: ExamSitting) -> ss.SittingOut:
         question_count=len(exam.questions),
         answered_count=sum(r.answer is not None for r in responses),
         flagged_count=sum(r.flagged for r in responses),
+        topics=exam_service.topic_paths(exam),
         questions=exam_service.student_questions(exam),
         responses=responses,
     )

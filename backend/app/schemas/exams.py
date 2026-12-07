@@ -164,6 +164,8 @@ class QuestionOut(BaseModel):
     difficulty: Difficulty
     marks: int
     topic: TopicRef
+    chapter: TopicRef
+    category: TopicRef
     stem: str
     content: dict
 
@@ -185,6 +187,8 @@ class ExamSummary(BaseModel):
     total_marks: int
     question_count: int
     topic_count: int
+    # The first few selected topics in order, so lists can name what an exam covers.
+    topics_preview: list[TopicPath]
     template_id: uuid.UUID | None
     created_at: datetime
     generated_at: datetime | None

@@ -191,3 +191,38 @@ def test_admin_roles_and_self_protection(client, seeded, student, admin):
     assert client.get("/api/admin/stats", headers=student).status_code == 200  # takes effect at once
     assert client.patch(f"/api/admin/users/{me}", json={"role": "student"}, headers=student).status_code == 200
     assert client.get("/api/admin/stats", headers=admin).status_code == 403
+
+
+# ---------- Topic identity through the exam flow ----------
+
+
+def _paths(items):
+    return [(p["category"]["name"], p["group"]["name"], p["topic"]["name"]) for p in items]
+
+
+def test_topic_names_flow_from_library_to_results(client, seeded, student, marker):
+    exam_id, qs = _wrong_mcq_exam(client, student)
+    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    paths = _paths(exam["topics"])
+    assert paths and all(all(names) for names in paths)
+    for q in qs:
+        assert (q["category"]["name"], q["chapter"]["name"], q["topic"]["name"]) in paths
+
+    summary = client.get("/api/exams", headers=student).json()["items"][0]
+    assert _paths(summary["topics_preview"]) == paths[:3]
+    result = client.get(f"/api/exams/{exam_id}/result", headers=student).json()
+    assert _paths(result["topics"]) == paths
+    assert all(q["chapter"]["name"] and q["category"]["name"] for q in result["questions"])
+    history = client.get("/api/me/results", headers=student).json()["items"][0]
+    assert _paths(history["topics_preview"]) == paths[:3]
+    mistake = client.get("/api/me/mistakes", headers=student).json()["items"][0]
+    assert mistake["question"]["chapter"]["name"]
+
+
+def test_custom_exam_title_and_sitting_name_the_topics(client, seeded, student, marker):
+    exam_id = _exam(client, student)
+    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    assert exam["title"] == "Builder & Facade"
+    sitting = _start(client, student, exam_id)
+    assert [p["topic"]["name"] for p in sitting["topics"]] == ["Builder", "Facade"]
+    assert {p["category"]["name"] for p in sitting["topics"]} == {"Design Patterns"}

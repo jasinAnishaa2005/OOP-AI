@@ -206,7 +206,7 @@ def create_exam(db: Session, user: User, data: s.ExamCreate, idempotency_key: st
     exam = Exam(
         user_id=user.id,
         template_id=template.id if template else None,
-        title=data.title or (template.name if template else "Custom Exam"),
+        title=data.title or (template.name if template else topics_title([p.topic.name for p in selection.topics])),
         exam_type=spec.exam_type,
         difficulty=spec.difficulty,
         difficulty_mix=spec.difficulty_mix.model_dump(),
@@ -233,13 +233,9 @@ def create_exam(db: Session, user: User, data: s.ExamCreate, idempotency_key: st
 
 
 def _load(db: Session, exam_id: uuid.UUID, with_keys: bool = False) -> Exam | None:
-    question_opts = selectinload(Exam.questions).selectinload(ExamQuestion.topic)
     options = [
-        selectinload(Exam.topic_links)
-        .selectinload(ExamTopic.topic)
-        .selectinload(Topic.group)
-        .selectinload(TopicGroup.category),
-        question_opts,
+        load_path(*EXAM_TOPIC_PATHS),
+        load_path(Exam.questions, *QUESTION_TOPIC),
         selectinload(Exam.sitting),
     ]
     if with_keys:
@@ -273,7 +269,7 @@ def list_exams(
     exams = db.scalars(
         select(Exam)
         .where(*where)
-        .options(selectinload(Exam.topic_links), selectinload(Exam.questions), selectinload(Exam.sitting))
+        .options(load_path(*EXAM_TOPIC_PATHS), selectinload(Exam.questions), selectinload(Exam.sitting))
         .order_by(Exam.created_at.desc(), Exam.id)
         .limit(limit)
         .offset(offset)
@@ -334,6 +330,40 @@ def _ref(node) -> TopicRef:
     return TopicRef(id=node.id, slug=node.slug, name=node.name)
 
 
+TOPICS_PREVIEW = 3
+
+
+def topics_title(names: list[str]) -> str:
+    """Name a custom exam after its topics instead of a generic label."""
+    if len(names) == 1:
+        title = names[0]
+    elif len(names) == 2:
+        title = f"{names[0]} & {names[1]}"
+    else:
+        title = f"{names[0]} + {len(names) - 1} more topics"
+    return title[:160]
+
+
+# Loader options for a question's topic with its chapter and category.
+QUESTION_TOPIC = (ExamQuestion.topic, Topic.group, TopicGroup.category)
+EXAM_TOPIC_PATHS = (Exam.topic_links, ExamTopic.topic, Topic.group, TopicGroup.category)
+
+
+def load_path(*attrs):
+    opt = selectinload(attrs[0])
+    for attr in attrs[1:]:
+        opt = opt.selectinload(attr)
+    return opt
+
+
+def topic_path(topic: Topic) -> TopicPath:
+    return TopicPath(topic=_ref(topic), group=_ref(topic.group), category=_ref(topic.group.category))
+
+
+def topic_paths(exam: Exam, limit: int | None = None) -> list[TopicPath]:
+    return [topic_path(link.topic) for link in exam.topic_links[:limit]]
+
+
 def exam_summary(exam: Exam) -> s.ExamSummary:
     return s.ExamSummary(
         id=exam.id,
@@ -346,6 +376,7 @@ def exam_summary(exam: Exam) -> s.ExamSummary:
         total_marks=exam.total_marks,
         question_count=sum(sec["count"] for sec in exam.sections),
         topic_count=len(exam.topic_links),
+        topics_preview=topic_paths(exam, TOPICS_PREVIEW),
         template_id=exam.template_id,
         created_at=exam.created_at,
         generated_at=exam.generated_at,
@@ -361,6 +392,8 @@ def _question(q: ExamQuestion) -> dict:
         "difficulty": q.difficulty,
         "marks": q.marks,
         "topic": _ref(q.topic),
+        "chapter": _ref(q.topic.group),
+        "category": _ref(q.topic.group.category),
         "stem": q.stem,
         "content": q.content,
     }
@@ -371,10 +404,7 @@ def _exam_fields(exam: Exam) -> dict:
         **exam_summary(exam).model_dump(),
         "difficulty_mix": exam.difficulty_mix,
         "sections": exam.sections,
-        "topics": [
-            TopicPath(topic=_ref(link.topic), group=_ref(link.topic.group), category=_ref(link.topic.group.category))
-            for link in exam.topic_links
-        ],
+        "topics": topic_paths(exam),
     }
 
 
