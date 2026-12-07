@@ -125,7 +125,7 @@ export default function ResultScreen() {
           <Card stitched>
             <View style={styles.score}>
               <ScoreRing percentage={percentage} label={grade(percentage)} />
-              <View style={styles.flex}>
+              <View style={styles.scoreText}>
                 <AppText variant="display">{pct(percentage)}</AppText>
                 <AppText variant="bodyBold" color={colors.textSecondary}>
                   {marks(result.score ?? 0)} of {marks(result.total_marks)} marks
@@ -194,5 +194,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: 'center', gap: spacing.md, padding: spacing.lg },
   score: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl, padding: spacing.lg, flexWrap: 'wrap' },
+  // A real basis (not flex: 1) lets the figures wrap under the ring on narrow screens instead of squeezing.
+  scoreText: { flexGrow: 1, flexBasis: 140 },
   actions: { gap: spacing.sm, marginTop: spacing.md },
 });
