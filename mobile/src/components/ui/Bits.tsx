@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
+import { useCompact } from '@/hooks/useCompact';
 import { colors, radii, spacing, typography } from '@/theme';
 
 import { AppText } from '../AppText';
@@ -127,6 +128,8 @@ export function ListRow({
   right?: ReactNode;
   onPress?: () => void;
 }) {
+  // On narrow screens a badge beside the text would squeeze long names into fragments, so it goes underneath.
+  const stacked = useCompact() && right;
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
@@ -147,8 +150,9 @@ export function ListRow({
             {subtitle}
           </AppText>
         ) : null}
+        {stacked ? <View style={styles.rowRightStacked}>{right}</View> : null}
       </View>
-      {right}
+      {stacked ? null : right}
       {onPress ? <Icon name="chevronRight" size={18} color={colors.textMuted} /> : null}
     </Pressable>
   );
@@ -263,6 +267,7 @@ const styles = StyleSheet.create({
   segment: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radii.pill, paddingHorizontal: spacing.sm },
   segmentSelected: { backgroundColor: colors.textPrimary },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  rowRightStacked: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
   rowIcon: {
     width: 40,
     height: 40,

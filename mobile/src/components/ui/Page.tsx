@@ -8,10 +8,10 @@ import {
   ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useCompact } from '@/hooks/useCompact';
 import { colors, layout, radii, shadows, spacing } from '@/theme';
 
 import { AppText } from '../AppText';
@@ -33,9 +33,6 @@ type Props = {
   children: ReactNode;
 };
 
-/** Below this width the gingham margin shrinks so the paper keeps most of the screen. */
-const COMPACT = 520;
-
 /** Signed-in screen frame: gingham around a rounded, stitched paper sheet holding the header and one centered column. */
 export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing, onRefresh, scroll = true, children }: Props) {
   const goBack = () => {
@@ -43,7 +40,8 @@ export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing
     else if (router.canGoBack()) router.back();
     else router.replace('/home');
   };
-  const compact = useWindowDimensions().width < COMPACT;
+  // Compact: the gingham margin shrinks so the paper keeps most of the screen.
+  const compact = useCompact();
   const backButton = back ? (
     <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} hitSlop={8} style={styles.back}>
       <Icon name="arrowLeft" size={22} color={colors.textPrimary} strokeWidth={2} />
