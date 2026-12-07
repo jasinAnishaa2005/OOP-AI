@@ -44,33 +44,49 @@ export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing
     else router.replace('/home');
   };
   const compact = useWindowDimensions().width < COMPACT;
-  const header = (title || back || right) && (
-    <View style={styles.header}>
-      {back ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} hitSlop={8} style={styles.back}>
-          <Icon name="arrowLeft" size={22} color={colors.textPrimary} strokeWidth={2} />
-        </Pressable>
+  const backButton = back ? (
+    <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} hitSlop={8} style={styles.back}>
+      <Icon name="arrowLeft" size={22} color={colors.textPrimary} strokeWidth={2} />
+    </Pressable>
+  ) : null;
+  const titles = (
+    <View style={styles.titles}>
+      {eyebrow ? (
+        <AppText variant="label" color={colors.accent} style={styles.eyebrow}>
+          {eyebrow.toUpperCase()}
+        </AppText>
       ) : null}
-      <View style={styles.titles}>
-        {eyebrow ? (
-          <AppText variant="label" color={colors.accent} style={styles.eyebrow}>
-            {eyebrow.toUpperCase()}
-          </AppText>
-        ) : null}
-        {title ? (
-          <AppText variant="h1" accessibilityRole="header">
-            {title}
-          </AppText>
-        ) : null}
-        {subtitle ? (
-          <AppText variant="caption" color={colors.textMuted} style={styles.subtitle}>
-            {subtitle}
-          </AppText>
-        ) : null}
-      </View>
-      {right}
+      {title ? (
+        <AppText variant="h1" accessibilityRole="header">
+          {title}
+        </AppText>
+      ) : null}
+      {subtitle ? (
+        <AppText variant="caption" color={colors.textMuted} style={styles.subtitle}>
+          {subtitle}
+        </AppText>
+      ) : null}
     </View>
   );
+  // On narrow screens the controls get their own row so long titles keep the full width.
+  const stacked = compact && (back || right);
+  const header =
+    (title || back || right) &&
+    (stacked ? (
+      <View style={[styles.header, styles.headerStacked]}>
+        <View style={styles.controls}>
+          {backButton ?? <View />}
+          {right}
+        </View>
+        {titles}
+      </View>
+    ) : (
+      <View style={styles.header}>
+        {backButton}
+        {titles}
+        {right}
+      </View>
+    ));
   const body = (
     <View style={[styles.sheet, !scroll && styles.flex]}>
       <View style={[styles.stitch, compact && styles.stitchCompact, !scroll && styles.flex]}>
@@ -141,6 +157,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
     borderColor: colors.stitch,
   },
+  headerStacked: { flexDirection: 'column', alignItems: 'stretch', gap: spacing.sm },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   back: {
     width: 42,
     height: 42,
