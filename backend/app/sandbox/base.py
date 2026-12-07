@@ -11,8 +11,8 @@ MAX_STDIN_CHARS = 10_000
 _STRINGS_AND_COMMENTS = re.compile(r'""".*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
 _PACKAGE = re.compile(r"^\s*package\s+([\w$.]+)\s*;")
 _PUBLIC_TYPE = re.compile(
-    r"\bpublic\s+(?:(?:final|abstract|sealed|non-sealed|strictfp|static)\s+)*"
-    r"(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)"
+    r"\bpublic\s+(?:(?:final|abstract|sealed|non-sealed|strictfp|static)\s+|@[\w.]+(?:\s*\([^)]*\))?\s*)*"
+    r"(?:class|interface|enum|record|@\s*interface)\s+([A-Za-z_$][\w$]*)"
 )
 _TYPE = re.compile(r"\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)")
 _MAIN = re.compile(r"\bstatic\s+(?:public\s+)?void\s+main\s*\(|\bpublic\s+static\s+void\s+main\s*\(")
@@ -71,18 +71,24 @@ def _blank(source: str) -> str:
     return _STRINGS_AND_COMMENTS.sub(lambda m: "".join("\n" if ch == "\n" else " " for ch in m.group()), source)
 
 
-def single_file_source(source: str) -> str:
-    """The source with at most one public top-level type, which javac requires of a single file.
-
-    Answers often declare several public classes, as they would in separate files. The one with `main` (else the
-    first) stays public and the others become package-private, which changes nothing for a one-file program."""
-    code = _blank(source)
+def _top_level_public_types(code: str) -> list[re.Match[str]]:
+    """Public type declarations outside any braces, so nested public types are skipped."""
     depth, last, top = 0, 0, []
     for m in _PUBLIC_TYPE.finditer(code):
         depth += code.count("{", last, m.start()) - code.count("}", last, m.start())
         last = m.start()
         if depth == 0:
             top.append(m)
+    return top
+
+
+def single_file_source(source: str) -> str:
+    """The source with at most one public top-level type, which javac requires of a single file.
+
+    Answers often declare several public classes, as they would in separate files. The one with `main` (else the
+    first) stays public and the others become package-private, which changes nothing for a one-file program."""
+    code = _blank(source)
+    top = _top_level_public_types(code)
     if len(top) < 2:
         return source
     main = _MAIN.search(code)
@@ -99,8 +105,8 @@ def file_and_main_class(source: str) -> tuple[str, str | None]:
     Types are found with a light scan of the source (comments and strings removed), which is enough to pick names:
     the compiler still checks everything."""
     code = _strip(source)
-    public = _PUBLIC_TYPE.search(code)
-    file_name = f"{public.group(1) if public else 'Main'}.java"
+    public = _top_level_public_types(code)
+    file_name = f"{public[0].group(1) if public else 'Main'}.java"
     match = _MAIN.search(code)
     if not match:
         return file_name, None
