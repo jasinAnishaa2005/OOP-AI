@@ -15,7 +15,7 @@ from app.api.routes import sittings as sitting_routes
 from app.config import Settings, get_settings
 from app.sandbox import RunResult
 from app.sandbox import server as runner
-from app.sandbox.base import file_and_main_class
+from app.sandbox.base import file_and_main_class, single_file_source
 from app.sandbox.docker import DockerSandbox
 from app.sandbox.remote import RemoteSandbox
 from app.services import marking
@@ -77,6 +77,29 @@ class FakeSandbox:
 )
 def test_file_and_main_class(source, expected):
     assert file_and_main_class(source) == expected
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("public class A {}", "public class A {}"),
+        (
+            "public class A {}\npublic class B { public static void main(String[] a) {} }",
+            "class A {}\npublic class B { public static void main(String[] a) {} }",
+        ),
+        ("public abstract class A {}\npublic class B extends A {}", "public abstract class A {}\nclass B extends A {}"),
+        (
+            "public class A { public static class In {} }\npublic interface I {}",
+            "public class A { public static class In {} }\ninterface I {}",
+        ),
+        (
+            '// public class X\npublic class A { String s = "public class Y"; }\npublic record R(int x) {}',
+            '// public class X\npublic class A { String s = "public class Y"; }\nrecord R(int x) {}',
+        ),
+    ],
+)
+def test_single_file_source_keeps_one_public_top_level_type(source, expected):
+    assert single_file_source(source) == expected
 
 
 def test_unterminated_text_block_scans_in_linear_time():
@@ -182,6 +205,17 @@ def test_runs_main_of_packaged_class_with_nested_helper(docker_box):
     )
     result = docker_box.run(source)
     assert result.status == "ok" and result.stdout == "http://ok\n"
+
+
+@needs_docker
+def test_runs_answers_with_several_public_classes(docker_box):
+    source = (
+        "public abstract class Shape { abstract double area(); }\n"
+        "public class Square extends Shape { double area() { return 4; } }\n"
+        "public class App { public static void main(String[] a) { System.out.println(new Square().area()); } }"
+    )
+    result = docker_box.run(source)
+    assert (result.status, result.stdout) == ("ok", "4.0\n")
 
 
 def test_code_without_main_only_compiles(docker_box):
