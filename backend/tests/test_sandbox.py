@@ -73,6 +73,12 @@ class FakeSandbox:
             "public record R(@Tags({1, 2}) int x) { public static void main(String[] a) {} }",
             ("R.java", "R"),
         ),
+        (
+            "class Helper { public static class In {} }\npublic class App { public static void main(String[] a) {} }",
+            ("App.java", "App"),
+        ),
+        ("public @Deprecated final class Old {}", ("Old.java", None)),
+        ("public @interface Marker {}", ("Marker.java", None)),
     ],
 )
 def test_file_and_main_class(source, expected):
@@ -95,6 +101,14 @@ def test_file_and_main_class(source, expected):
         (
             '// public class X\npublic class A { String s = "public class Y"; }\npublic record R(int x) {}',
             '// public class X\npublic class A { String s = "public class Y"; }\nrecord R(int x) {}',
+        ),
+        (
+            "public class H { public static class In {} }\npublic class App { public static void main(String[] a) {} }",
+            "class H { public static class In {} }\npublic class App { public static void main(String[] a) {} }",
+        ),
+        (
+            "public @interface Tag {}\npublic @Deprecated class A { public static void main(String[] a) {} }",
+            "@interface Tag {}\npublic @Deprecated class A { public static void main(String[] a) {} }",
         ),
     ],
 )
