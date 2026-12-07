@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/exam';
 import { useApi } from '@/hooks/useApi';
 import { fetchPages } from '@/lib/pages';
 import { DIFFICULTY_LABEL, plural, relativeTime } from '@/lib/format';
+import { examHeadline } from '@/lib/topics';
 
 type Filter = 'all' | ExamStatus;
 const PAGE = 30;
@@ -48,8 +49,8 @@ export default function AdminExamsScreen() {
             <ListRow
               key={e.id}
               icon="file"
-              title={e.title}
-              subtitle={`${plural(e.question_count, 'question')} · ${DIFFICULTY_LABEL[e.difficulty]} · ${relativeTime(e.created_at)}${e.failure_reason ? ` · ${e.failure_reason}` : ''}`}
+              title={examHeadline(e)}
+              subtitle={`${e.title} · ${plural(e.question_count, 'question')} · ${DIFFICULTY_LABEL[e.difficulty]} · ${relativeTime(e.created_at)}${e.failure_reason ? ` · ${e.failure_reason}` : ''}`}
               right={<StatusBadge exam={e} />}
               onPress={() => router.push(`/admin/exams/${e.id}`)}
             />

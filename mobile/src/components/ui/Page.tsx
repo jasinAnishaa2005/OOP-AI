@@ -1,11 +1,21 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, layout, radii, spacing } from '@/theme';
+import { colors, layout, radii, shadows, spacing } from '@/theme';
 
 import { AppText } from '../AppText';
+import { CheckBackground } from '../CheckBackground';
 import { Icon } from '../Icon';
 
 type Props = {
@@ -23,13 +33,17 @@ type Props = {
   children: ReactNode;
 };
 
-/** Signed-in screen frame: paper background, header with optional back button, one centered column. */
+/** Below this width the gingham margin shrinks so the paper keeps most of the screen. */
+const COMPACT = 520;
+
+/** Signed-in screen frame: gingham around a rounded, stitched paper sheet holding the header and one centered column. */
 export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing, onRefresh, scroll = true, children }: Props) {
   const goBack = () => {
     if (typeof back === 'function') back();
     else if (router.canGoBack()) router.back();
     else router.replace('/home');
   };
+  const compact = useWindowDimensions().width < COMPACT;
   const header = (title || back || right) && (
     <View style={styles.header}>
       {back ? (
@@ -39,7 +53,7 @@ export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing
       ) : null}
       <View style={styles.titles}>
         {eyebrow ? (
-          <AppText variant="caption" color={colors.textMuted} style={styles.eyebrow}>
+          <AppText variant="label" color={colors.accent} style={styles.eyebrow}>
             {eyebrow.toUpperCase()}
           </AppText>
         ) : null}
@@ -49,7 +63,7 @@ export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing
           </AppText>
         ) : null}
         {subtitle ? (
-          <AppText variant="caption" color={colors.textMuted}>
+          <AppText variant="caption" color={colors.textMuted} style={styles.subtitle}>
             {subtitle}
           </AppText>
         ) : null}
@@ -58,44 +72,75 @@ export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing
     </View>
   );
   const body = (
-    <View style={styles.column}>
-      {header}
-      {children}
+    <View style={[styles.sheet, !scroll && styles.flex]}>
+      <View style={[styles.stitch, compact && styles.stitchCompact, !scroll && styles.flex]}>
+        {header}
+        {children}
+      </View>
     </View>
   );
+  const margin = compact ? styles.marginCompact : styles.margin;
   return (
-    <SafeAreaView style={styles.root} edges={['top', 'left', 'right']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {scroll ? (
-          <ScrollView
-            contentContainerStyle={styles.scroll}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-              onRefresh ? (
-                <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textSecondary} />
-              ) : undefined
-            }>
-            {body}
-          </ScrollView>
-        ) : (
-          <View style={[styles.flex, styles.scroll]}>{body}</View>
-        )}
-        {footer ? (
-          <View style={styles.footerBar}>
-            <View style={styles.footer}>{footer}</View>
-          </View>
-        ) : null}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <CheckBackground>
+      <SafeAreaView style={styles.flex} edges={['top', 'left', 'right']}>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {scroll ? (
+            <ScrollView
+              contentContainerStyle={margin}
+              keyboardShouldPersistTaps="handled"
+              refreshControl={
+                onRefresh ? (
+                  <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.textSecondary} />
+                ) : undefined
+              }>
+              {body}
+            </ScrollView>
+          ) : (
+            <View style={[styles.flex, margin]}>{body}</View>
+          )}
+          {footer ? (
+            <View style={styles.footerBar}>
+              <View style={styles.footer}>{footer}</View>
+            </View>
+          ) : null}
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </CheckBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  scroll: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxxl },
-  column: { width: '100%', maxWidth: layout.maxPageWidth, alignSelf: 'center', gap: spacing.lg },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.xs },
+  margin: { padding: spacing.xl, paddingBottom: spacing.xxxl },
+  marginCompact: { padding: spacing.sm, paddingBottom: spacing.xl },
+  sheet: {
+    width: '100%',
+    maxWidth: layout.maxPageWidth,
+    alignSelf: 'center',
+    padding: spacing.xs + 1,
+    borderRadius: radii.xl,
+    borderWidth: 1.5,
+    borderColor: colors.textPrimary,
+    backgroundColor: colors.surface,
+    ...shadows.soft,
+  },
+  stitch: {
+    gap: spacing.lg,
+    padding: spacing.xl - spacing.xs,
+    borderRadius: radii.xl - spacing.xs,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.stitch,
+  },
+  stitchCompact: { padding: spacing.md },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingBottom: spacing.md,
+    borderBottomWidth: 1.5,
+    borderColor: colors.stitch,
+  },
   back: {
     width: 42,
     height: 42,
@@ -107,10 +152,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   titles: { flex: 1, minWidth: 0 },
-  eyebrow: { letterSpacing: 1.2 },
+  eyebrow: { letterSpacing: 1.2, fontSize: 12 },
+  subtitle: { marginTop: 2 },
   footerBar: {
     borderTopWidth: 1.5,
-    borderColor: colors.stitch,
+    borderColor: colors.textPrimary,
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,

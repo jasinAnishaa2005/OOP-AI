@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { examsApi } from '@/api/oopai';
@@ -19,9 +19,10 @@ import {
   StatGrid,
   StatTile,
 } from '@/components';
-import { StatusBadge } from '@/components/exam';
+import { StatusBadge, TopicBreakdown } from '@/components/exam';
 import { errorMessage, useApi } from '@/hooks/useApi';
 import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, examTypeLabel, minutes, plural, relativeTime } from '@/lib/format';
+import { topicHeadline, topicSubline } from '@/lib/topics';
 import { colors, spacing } from '@/theme';
 
 const busy = (e: Exam) => e.status === 'pending' || e.status === 'generating';
@@ -60,12 +61,6 @@ export default function ExamOverviewScreen() {
     else if (exam?.sitting_status === 'in_progress') router.replace(`/exam/${exam.id}/take`);
   }, [exam?.id, exam?.sitting_status]);
 
-  const categories = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const t of exam?.topics ?? []) map.set(t.category.name, [...(map.get(t.category.name) ?? []), t.topic.name]);
-    return [...map.entries()];
-  }, [exam?.topics]);
-
   const retry = async () => {
     setAction('retry');
     setActionError(null);
@@ -99,8 +94,9 @@ export default function ExamOverviewScreen() {
   return (
     <Page
       back
-      eyebrow={examTypeLabel(exam.exam_type)}
-      title={exam.title}
+      eyebrow={`${exam.title} · ${examTypeLabel(exam.exam_type)}`}
+      title={topicHeadline(exam.topics) ?? exam.title}
+      subtitle={topicSubline(exam.topics) ?? undefined}
       refreshing={refreshing}
       onRefresh={reload}
       footer={
@@ -131,6 +127,15 @@ export default function ExamOverviewScreen() {
         <StatTile icon="layers" label="Topics" value={String(exam.topic_count)} />
       </StatGrid>
 
+      {exam.topics.length > 1 ? (
+        <>
+          <SectionHeader title="Topics covered" />
+          <Card>
+            <TopicBreakdown paths={exam.topics} />
+          </Card>
+        </>
+      ) : null}
+
       <SectionHeader title="Paper format" />
       <Card>
         {exam.sections.map((s) => (
@@ -148,18 +153,6 @@ export default function ExamOverviewScreen() {
             <MixBar {...exam.difficulty_mix} />
           </View>
         ) : null}
-      </Card>
-
-      <SectionHeader title="Topics covered" />
-      <Card>
-        {categories.map(([category, topics]) => (
-          <View key={category} style={styles.topicGroup}>
-            <AppText variant="bodyBold">{category}</AppText>
-            <AppText variant="caption" color={colors.textMuted}>
-              {topics.join(' · ')}
-            </AppText>
-          </View>
-        ))}
       </Card>
 
       {ready ? (
@@ -193,5 +186,4 @@ const styles = StyleSheet.create({
   generating: { alignItems: 'center', gap: spacing.md, padding: spacing.lg },
   row: { flexDirection: 'row', paddingVertical: spacing.xs, gap: spacing.sm },
   mix: { marginTop: spacing.md },
-  topicGroup: { paddingVertical: spacing.xs, gap: 2 },
 });

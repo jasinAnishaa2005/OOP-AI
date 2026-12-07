@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { Answer, CorrectAnswer, Criterion, Execution, Question } from '@/api/types';
 import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, RUN_STATUS_LABEL, marks } from '@/lib/format';
+import { questionPath, topicTrail } from '@/lib/topics';
 import { colors, radii, spacing } from '@/theme';
 
 import { AppText } from '../AppText';
@@ -81,7 +82,15 @@ export function QuestionStem({ q }: { q: Question }) {
   );
 }
 
-export function QuestionReview({ item, number, initiallyOpen = false }: { item: Reviewed; number?: number; initiallyOpen?: boolean }) {
+type ReviewProps = {
+  item: Reviewed;
+  number?: number;
+  initiallyOpen?: boolean;
+  /** Show the chapter and category under the topic (off when the page already names a single topic). */
+  showTrail?: boolean;
+};
+
+export function QuestionReview({ item, number, initiallyOpen = false, showTrail = true }: ReviewProps) {
   const [open, setOpen] = useState(initiallyOpen);
   const q = item.question;
   const ratio = item.max_marks ? (item.awarded / item.max_marks) * 100 : 0;
@@ -101,6 +110,14 @@ export function QuestionReview({ item, number, initiallyOpen = false }: { item: 
               {item.context}
             </AppText>
           ) : null}
+          <AppText variant="label" color={colors.accent} accessibilityLabel={`Topic: ${q.topic.name}`}>
+            {q.topic.name}
+          </AppText>
+          {showTrail ? (
+            <AppText variant="caption" color={colors.textMuted}>
+              {topicTrail(questionPath(q))}
+            </AppText>
+          ) : null}
           <View style={styles.badges}>
             {number ? <Badge label={`Q${number}`} tone="dark" /> : null}
             <Badge label={QUESTION_TYPE_LABEL[q.question_type]} />
@@ -109,9 +126,7 @@ export function QuestionReview({ item, number, initiallyOpen = false }: { item: 
           <AppText variant="bodyBold" numberOfLines={open ? undefined : 2} style={styles.title}>
             {q.stem}
           </AppText>
-          <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
-            {q.topic.name}
-          </AppText>
+
         </View>
         <View style={styles.score}>
           <AppText variant="h2" color={scoreColor(ratio)}>
@@ -206,7 +221,7 @@ const styles = StyleSheet.create({
   gap: { gap: spacing.sm },
   card: { gap: spacing.sm },
   head: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.xs },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginVertical: spacing.xs },
   title: { marginBottom: 2 },
   score: { alignItems: 'center', minWidth: 48 },
   body: { gap: spacing.sm, marginTop: spacing.sm },

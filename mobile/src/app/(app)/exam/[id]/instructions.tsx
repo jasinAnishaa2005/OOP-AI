@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { examsApi, sittingApi } from '@/api/oopai';
 import { AppText, Button, Card, ErrorState, FormMessage, Icon, LoadingState, Page, SectionHeader } from '@/components';
 import type { IconName } from '@/components/Icon';
+import { TopicHeader } from '@/components/exam';
 import { errorMessage, useApi } from '@/hooks/useApi';
 import { minutes, plural } from '@/lib/format';
 import { colors, spacing } from '@/theme';
@@ -43,15 +44,15 @@ export default function InstructionsScreen() {
   return (
     <Page
       back
-      eyebrow="Before you begin"
+      eyebrow={`Before you begin · ${exam.title}`}
       title="Instructions"
-      subtitle={exam.title}
       footer={
         <View style={styles.footer}>
           {startError ? <FormMessage tone="error" message={startError} /> : null}
           <Button title={`Start exam · ${minutes(exam.duration_minutes)}`} icon="play" loading={starting} onPress={start} />
         </View>
       }>
+      <TopicHeader paths={exam.topics} detailed />
       <Card tone="dark" stitched>
         <View style={styles.summary}>
           <AppText variant="h2" color={colors.textOnDark}>

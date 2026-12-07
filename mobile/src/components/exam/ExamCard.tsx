@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import type { ExamSummary } from '@/api/types';
 import { DIFFICULTY_LABEL, EXAM_STATUS_LABEL, examTypeLabel, minutes, plural, relativeTime } from '@/lib/format';
 import { examRoute } from '@/lib/routes';
+import { examHeadline, topicSubline } from '@/lib/topics';
 import { colors, spacing } from '@/theme';
 
 import { AppText } from '../AppText';
@@ -18,16 +19,22 @@ export function StatusBadge({ exam }: { exam: ExamSummary }) {
 }
 
 export function ExamCard({ exam }: { exam: ExamSummary }) {
+  const name = examHeadline(exam);
   return (
-    <Card onPress={() => router.push(examRoute(exam))} accessibilityLabel={`${exam.title}, ${EXAM_STATUS_LABEL[exam.status]}`}>
+    <Card onPress={() => router.push(examRoute(exam))} accessibilityLabel={`${name}, ${EXAM_STATUS_LABEL[exam.status]}`}>
       <View style={styles.cardHead}>
-        <AppText variant="bodyBold" style={styles.flex} numberOfLines={2}>
-          {exam.title}
-        </AppText>
+        <View style={styles.flex}>
+          <AppText variant="h2" numberOfLines={2}>
+            {name}
+          </AppText>
+          <AppText variant="caption" color={colors.accent} numberOfLines={1}>
+            {topicSubline(exam.topics_preview, exam.topic_count)}
+          </AppText>
+        </View>
         <StatusBadge exam={exam} />
       </View>
       <AppText variant="caption" color={colors.textMuted}>
-        {examTypeLabel(exam.exam_type)} · {DIFFICULTY_LABEL[exam.difficulty]} · {plural(exam.topic_count, 'topic')}
+        {exam.title} · {examTypeLabel(exam.exam_type)} · {DIFFICULTY_LABEL[exam.difficulty]}
       </AppText>
       <View style={styles.meta}>
         <Meta icon="file" text={plural(exam.question_count, 'question')} />

@@ -73,6 +73,8 @@ export type ExamSummary = {
   total_marks: number;
   question_count: number;
   topic_count: number;
+  /** The first few selected topics, in syllabus order. */
+  topics_preview: TopicPath[];
   template_id: string | null;
   created_at: string;
   generated_at: string | null;
@@ -88,6 +90,8 @@ export type Question = {
   difficulty: Difficulty;
   marks: number;
   topic: Ref;
+  chapter: Ref;
+  category: Ref;
   stem: string;
   /** mcq: {options}; code_analysis: {code}; code_writing: {starter_code}; theory: {}. */
   content: { options?: string[]; code?: string; starter_code?: string };
@@ -126,6 +130,7 @@ export type Sitting = Clock & {
   question_count: number;
   answered_count: number;
   flagged_count: number;
+  topics: TopicPath[];
   questions: Question[];
   responses: ResponseOut[];
 };
@@ -166,6 +171,7 @@ export type QuestionResult = Question & {
 export type Result = {
   exam_id: string;
   title: string;
+  topics: TopicPath[];
   submitted_at: string;
   submit_reason: string | null;
   marking_status: MarkingStatus;
@@ -182,6 +188,8 @@ export type Result = {
 export type ResultSummary = {
   exam_id: string;
   title: string;
+  topic_count: number;
+  topics_preview: TopicPath[];
   exam_type: string;
   difficulty: ExamDifficulty;
   submitted_at: string;

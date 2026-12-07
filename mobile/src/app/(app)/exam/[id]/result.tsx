@@ -22,6 +22,7 @@ import {
 import { QuestionReview } from '@/components/exam';
 import { errorMessage, useApi } from '@/hooks/useApi';
 import { dateTime, grade, marks, pct } from '@/lib/format';
+import { topicHeadline, topicSubline } from '@/lib/topics';
 import { colors, spacing } from '@/theme';
 
 type Filter = 'all' | 'lost' | 'flagged';
@@ -79,9 +80,14 @@ export default function ResultScreen() {
   return (
     <Page
       back={() => router.replace('/exams')}
-      eyebrow="Result"
-      title={result.title}
-      subtitle={`Submitted ${dateTime(result.submitted_at)}${result.submit_reason === 'time_expired' ? ' · time ran out' : ''}`}
+      eyebrow={`Result · ${result.title}`}
+      title={topicHeadline(result.topics) ?? result.title}
+      subtitle={[
+        topicSubline(result.topics),
+        `Submitted ${dateTime(result.submitted_at)}${result.submit_reason === 'time_expired' ? ' · time ran out' : ''}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
       refreshing={refreshing}
       onRefresh={reload}>
       {inProgress(result) ? (
@@ -166,7 +172,13 @@ export default function ResultScreen() {
             </AppText>
           ) : null}
           {questions.map(({ q, n }) => (
-            <QuestionReview key={q.id} number={n} item={{ ...q, question: q }} initiallyOpen={filter !== 'all'} />
+            <QuestionReview
+              key={q.id}
+              number={n}
+              item={{ ...q, question: q }}
+              showTrail={result.topics.length > 1}
+              initiallyOpen={filter !== 'all'}
+            />
           ))}
           <View style={styles.actions}>
             <Button variant="secondary" title="Review all my mistakes" onPress={() => router.push('/mistakes')} />

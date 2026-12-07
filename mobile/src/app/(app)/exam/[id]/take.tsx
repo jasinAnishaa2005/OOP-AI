@@ -7,6 +7,7 @@ import { AppText, Badge, Button, Card, Dialog, ErrorState, FormMessage, Icon, Lo
 import { AnswerArea } from '@/components/exam';
 import { useSitting, type SaveState } from '@/hooks/useSitting';
 import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, clock, plural } from '@/lib/format';
+import { questionPath, topicHeadline, topicSubline, topicTrail } from '@/lib/topics';
 import { colors, radii, spacing } from '@/theme';
 
 const answered = (a: Answer | null | undefined) => a != null;
@@ -97,6 +98,8 @@ export default function TakeExamScreen() {
   const flaggedCount = questions.filter(isFlagged).length;
   const flagged = isFlagged(q);
   const last = index === questions.length - 1;
+  const topics = s.sitting.topics;
+  const multiTopic = topics.length > 1;
 
   const go = (i: number) => {
     void s.flush();
@@ -107,8 +110,9 @@ export default function TakeExamScreen() {
   return (
     <Page
       back={() => setPanel('leave')}
-      eyebrow={s.sitting.question_count ? `Question ${index + 1} of ${questions.length}` : undefined}
-      title={QUESTION_TYPE_LABEL[q.question_type]}
+      eyebrow={`Question ${index + 1} of ${questions.length} · ${QUESTION_TYPE_LABEL[q.question_type]}`}
+      title={topicHeadline(topics) ?? q.topic.name}
+      subtitle={topicSubline(topics) ?? undefined}
       right={<Timer seconds={s.remaining} />}
       footer={
         <View style={styles.footer}>
@@ -159,11 +163,25 @@ export default function TakeExamScreen() {
 
       <Card tone="dark">
         <View style={styles.qHead}>
+          <View style={styles.qNumber}>
+            <AppText variant="label" color={colors.textPrimary}>
+              {index + 1}
+            </AppText>
+          </View>
+          <View style={styles.flex}>
+            <AppText variant="bodyBold" color={colors.questionText} accessibilityLabel={`Topic: ${q.topic.name}`}>
+              {q.topic.name}
+            </AppText>
+            {multiTopic ? (
+              <AppText variant="caption" color={colors.questionMuted}>
+                {topicTrail(questionPath(q))}
+              </AppText>
+            ) : null}
+          </View>
+        </View>
+        <View style={styles.qBadges}>
           <Badge label={plural(q.marks, 'mark')} tone="neutral" />
           <Badge label={DIFFICULTY_LABEL[q.difficulty]} tone="neutral" />
-          <AppText variant="caption" color={colors.textOnDark} style={styles.flex} numberOfLines={1}>
-            {q.topic.name}
-          </AppText>
         </View>
         <AppText variant="body" color={colors.questionText} style={styles.stem} selectable>
           {q.stem}
@@ -285,7 +303,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dotFlag: { position: 'absolute', top: -2, right: -2, width: 10, height: 10, borderRadius: 5, backgroundColor: colors.warning },
-  qHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+  qHead: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  qNumber: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.questionText,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qBadges: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap', marginTop: spacing.md },
   stem: { marginTop: spacing.md },
   footer: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   gridButton: {
@@ -309,8 +336,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cellDone: { backgroundColor: colors.textSecondary, borderColor: colors.textSecondary },
-  cellCurrent: { borderColor: colors.textPrimary, borderWidth: 3 },
+  cellDone: { backgroundColor: colors.accent, borderColor: colors.accent },
+  cellCurrent: { borderColor: colors.textPrimary, borderWidth: 3, transform: [{ scale: 1.08 }] },
   cellFlag: {
     position: 'absolute',
     top: -6,

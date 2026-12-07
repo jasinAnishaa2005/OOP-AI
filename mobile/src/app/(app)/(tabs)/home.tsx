@@ -21,6 +21,7 @@ import {
 import { useApi } from '@/hooks/useApi';
 import { EXAM_STATUS_LABEL, minutes, pct, plural, relativeTime } from '@/lib/format';
 import { examRoute } from '@/lib/routes';
+import { examHeadline } from '@/lib/topics';
 import { useAuthStore } from '@/store/auth';
 import { colors, radii, spacing } from '@/theme';
 
@@ -78,13 +79,13 @@ export default function HomeScreen() {
       ) : data && a ? (
         <>
           {active.map((e) => (
-            <Card key={e.id} tone="paper" onPress={() => router.push(examRoute(e))} accessibilityLabel={`Resume ${e.title}`}>
+            <Card key={e.id} tone="paper" onPress={() => router.push(examRoute(e))} accessibilityLabel={`Resume ${examHeadline(e)}`}>
               <View style={styles.row}>
                 <Icon name="clock" size={22} color={colors.warning} />
                 <View style={styles.flex}>
                   <AppText variant="bodyBold">Exam in progress</AppText>
                   <AppText variant="caption" color={colors.textMuted} numberOfLines={1}>
-                    {e.title}
+                    {examHeadline(e)}
                   </AppText>
                 </View>
                 <Badge label="Resume" tone="warning" />
@@ -124,8 +125,8 @@ export default function HomeScreen() {
                 <ListRow
                   key={e.id}
                   icon="file"
-                  title={e.title}
-                  subtitle={`${plural(e.question_count, 'question')} · ${minutes(e.duration_minutes)} · ${relativeTime(e.created_at)}`}
+                  title={examHeadline(e)}
+                  subtitle={`${e.title} · ${plural(e.question_count, 'question')} · ${minutes(e.duration_minutes)} · ${relativeTime(e.created_at)}`}
                   right={<Badge label={EXAM_STATUS_LABEL[e.status]} tone={e.status === 'ready' ? 'success' : 'info'} />}
                   onPress={() => router.push(examRoute(e))}
                 />
@@ -149,8 +150,8 @@ export default function HomeScreen() {
                   <ListRow
                     key={r.exam_id}
                     icon="chart"
-                    title={r.title}
-                    subtitle={relativeTime(r.submitted_at)}
+                    title={examHeadline(r)}
+                    subtitle={`${r.title} · ${relativeTime(r.submitted_at)}`}
                     right={
                       r.percentage !== null ? (
                         <AppText variant="bodyBold">{pct(r.percentage)}</AppText>
