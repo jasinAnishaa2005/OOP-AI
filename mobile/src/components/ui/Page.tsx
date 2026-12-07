@@ -58,7 +58,7 @@ export function Page({ title, eyebrow, subtitle, back, right, footer, refreshing
           </AppText>
         ) : null}
         {title ? (
-          <AppText variant="h1" accessibilityRole="header" numberOfLines={2}>
+          <AppText variant="h1" accessibilityRole="header">
             {title}
           </AppText>
         ) : null}
