@@ -66,6 +66,33 @@ def _body_end(code: str, start: int) -> int:
     return len(code)
 
 
+def _blank(source: str) -> str:
+    """Comments and strings replaced by spaces of the same length, so positions still match the source."""
+    return _STRINGS_AND_COMMENTS.sub(lambda m: "".join("\n" if ch == "\n" else " " for ch in m.group()), source)
+
+
+def single_file_source(source: str) -> str:
+    """The source with at most one public top-level type, which javac requires of a single file.
+
+    Answers often declare several public classes, as they would in separate files. The one with `main` (else the
+    first) stays public and the others become package-private, which changes nothing for a one-file program."""
+    code = _blank(source)
+    depth, last, top = 0, 0, []
+    for m in _PUBLIC_TYPE.finditer(code):
+        depth += code.count("{", last, m.start()) - code.count("}", last, m.start())
+        last = m.start()
+        if depth == 0:
+            top.append(m)
+    if len(top) < 2:
+        return source
+    main = _MAIN.search(code)
+    keep = next((m for m in top if main and m.start() < main.start() <= _body_end(code, m.end())), top[0])
+    for m in reversed(top):
+        if m is not keep:
+            source = source[: m.start()] + source[m.start() + len("public ") :]
+    return source
+
+
 def file_and_main_class(source: str) -> tuple[str, str | None]:
     """The file name javac needs (the public top-level type, else Main) and the class with `main`, if any.
 

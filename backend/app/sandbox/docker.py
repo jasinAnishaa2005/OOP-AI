@@ -10,7 +10,7 @@ import time
 import uuid
 
 from app.config import get_settings
-from app.sandbox.base import RunResult, file_and_main_class
+from app.sandbox.base import RunResult, file_and_main_class, single_file_source
 
 logger = logging.getLogger(__name__)
 
@@ -72,6 +72,7 @@ class DockerSandbox:
 
     def run(self, source: str, stdin: str = "") -> RunResult:
         s = self.settings
+        source = single_file_source(source)
         file_name, main_class = file_and_main_class(source)
         name = f"oopai-sandbox-{uuid.uuid4().hex}"
         # Container start-up and the JVMs need a few seconds on top of the compile and run limits.
