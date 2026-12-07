@@ -159,6 +159,58 @@ def test_delayed_older_saves_are_ignored(client, seeded, student):
         assert db.scalar(select(func.count()).select_from(ExamResponse)) == 1
 
 
+def test_answer_and_flag_are_versioned_separately(client, seeded, student):
+    exam_id = _exam(client, student)
+    mcq = _start(client, student, exam_id)["questions"][0]["id"]
+    _save(client, student, exam_id, {"question_id": mcq, "answer": {"choice": 1}, "seq": 1})
+    _save(client, student, exam_id, {"question_id": mcq, "flagged": True, "seq": 4})
+    # An answer edit made before the flag change but delivered after it still counts; the flag is untouched.
+    saved = _save(client, student, exam_id, {"question_id": mcq, "answer": {"choice": 2}, "seq": 3}).json()
+    assert saved["responses"][0] | {"saved_at": None} == {
+        "question_id": mcq,
+        "answer": {"choice": 2},
+        "flagged": True,
+        "seq": 4,
+        "saved_at": None,
+    }
+    # A flag change made before the newest answer but delivered after it still counts; the answer is untouched.
+    _save(client, student, exam_id, {"question_id": mcq, "answer": {"choice": 3}, "seq": 6})
+    _save(client, student, exam_id, {"question_id": mcq, "flagged": False, "seq": 5})
+    stored = _answers(client.get(f"/api/exams/{exam_id}/sitting", headers=student).json())[mcq]
+    assert (stored["answer"], stored["flagged"], stored["seq"]) == ({"choice": 3}, False, 6)
+
+
+def test_delayed_saves_never_overwrite_newer_data(client, seeded, student):
+    exam_id = _exam(client, student)
+    mcq = _start(client, student, exam_id)["questions"][0]["id"]
+    _save(client, student, exam_id, {"question_id": mcq, "answer": {"choice": 3}, "flagged": True, "seq": 10})
+    # Older saves of either field, alone or together, change nothing.
+    for stale in ({"answer": {"choice": 0}}, {"flagged": False}, {"answer": None, "flagged": False}):
+        _save(client, student, exam_id, {"question_id": mcq, "seq": 9, **stale})
+        _save(client, student, exam_id, {"question_id": mcq, "seq": 10, **stale})
+    stored = _answers(client.get(f"/api/exams/{exam_id}/sitting", headers=student).json())[mcq]
+    assert (stored["answer"], stored["flagged"], stored["seq"]) == ({"choice": 3}, True, 10)
+
+
+def test_rapid_flag_toggles_delivered_out_of_order(client, seeded, student):
+    exam_id = _exam(client, student)
+    mcq = _start(client, student, exam_id)["questions"][0]["id"]
+    _save(client, student, exam_id, {"question_id": mcq, "answer": {"choice": 1}, "seq": 1})
+    toggles = {11: True, 12: False, 13: True, 14: False, 15: True, 16: False}
+    for seq in (11, 16, 13, 12, 15, 14):
+        _save(client, student, exam_id, {"question_id": mcq, "flagged": toggles[seq], "seq": seq})
+    # Several toggles batched in one request: the newest wins whatever the order.
+    _save(
+        client,
+        student,
+        exam_id,
+        {"question_id": mcq, "flagged": True, "seq": 18},
+        {"question_id": mcq, "flagged": False, "seq": 17},
+    )
+    stored = _answers(client.get(f"/api/exams/{exam_id}/sitting", headers=student).json())[mcq]
+    assert (stored["answer"], stored["flagged"], stored["seq"]) == ({"choice": 1}, True, 18)
+
+
 @pytest.mark.parametrize(
     "index, answer",
     [
