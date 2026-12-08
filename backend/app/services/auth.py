@@ -84,8 +84,8 @@ def login_subject(user: User | None, identifier: str) -> str:
 
 
 def _device_signature(user: User, issued: int, nonce: str) -> str:
-    # The password hash is signed in, so changing the password revokes every trusted device.
-    message = f"login-device:{user.id}:{issued}:{nonce}:{user.password_hash}".encode()
+    # The password hash and token version are signed in, so a password change or a block revokes every trusted device.
+    message = f"login-device:{user.id}:{issued}:{nonce}:{user.password_hash}:{user.token_version}".encode()
     digest = hmac.new(get_settings().jwt_secret_key.encode(), message, hashlib.sha256).digest()
     return base64.urlsafe_b64encode(digest).decode().rstrip("=")
 
