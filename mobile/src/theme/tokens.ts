@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 export const palette = {
   deepCoffee: '#4E2E20',
   espresso: '#604536',
-  mocha: '#86634D',
+  mocha: '#785845',
   cocoa: '#AA8A76',
   lightMocha: '#CEB5A3',
   latte: '#D4BAA6',
@@ -13,12 +13,12 @@ export const palette = {
   linen: '#F2E1D0',
   offWhite: '#F3E6D8',
   cream: '#F7EEE4',
-  greyBrown: '#716357',
+  greyBrown: '#554B42',
   warmGrey: '#8F7F71',
   warmGreyDeep: '#5E5347',
   rust: '#8C4A36',
-  olive: '#5C7146',
-  caramel: '#9A6A26',
+  olive: '#556841',
+  caramel: '#835A20',
 } as const;
 
 export const colors = {

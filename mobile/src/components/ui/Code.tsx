@@ -15,7 +15,7 @@ export function CodeBlock({ code, maxHeight }: { code: string; maxHeight?: numbe
           <View>
             {lines.map((line, i) => (
               <View key={i} style={styles.line}>
-                <AppText variant="code" color={palette.cocoa} style={styles.gutter} selectable={false}>
+                <AppText variant="code" color={palette.lightMocha} style={styles.gutter} selectable={false}>
                   {String(i + 1).padStart(gutter, ' ')}
                 </AppText>
                 <AppText variant="code" color={colors.questionText} selectable>
@@ -40,7 +40,7 @@ export function CodeInput({ style, ...rest }: TextInputProps) {
       spellCheck={false}
       autoComplete="off"
       textAlignVertical="top"
-      placeholderTextColor={palette.cocoa}
+      placeholderTextColor={palette.lightMocha}
       style={[styles.editor, style]}
       {...rest}
     />

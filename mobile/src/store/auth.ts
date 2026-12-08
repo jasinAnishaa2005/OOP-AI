@@ -5,6 +5,8 @@ import { ApiError } from '@/api/client';
 import { secureStorage } from '@/lib/secureStorage';
 
 const REFRESH_KEY = 'oopai.refreshToken';
+/** Proof of an earlier correct sign-in on this device; kept after sign-out so lockouts by others do not apply here. */
+const DEVICE_KEY = 'oopai.loginDevice';
 
 /** Offline, rate-limited or server errors: the refresh token may still be valid, so keep it. */
 const isTransient = (error: unknown) =>
@@ -29,6 +31,7 @@ let refreshing: Promise<string | null> | null = null;
 
 export const useAuthStore = create<AuthState>((set, get) => {
   const applyTokens = async (tokens: TokenResponse, persist: boolean) => {
+    if (tokens.device_token) await secureStorage.set(DEVICE_KEY, tokens.device_token).catch(() => undefined);
     if (persist) await secureStorage.set(REFRESH_KEY, tokens.refresh_token);
     else await secureStorage.remove(REFRESH_KEY);
     set({
@@ -71,7 +74,8 @@ export const useAuthStore = create<AuthState>((set, get) => {
     },
 
     signIn: async (identifier, password, rememberMe) => {
-      const tokens = await authApi.login({ identifier: identifier.trim(), password, remember_me: rememberMe });
+      const device_token = await secureStorage.get(DEVICE_KEY).catch(() => null);
+      const tokens = await authApi.login({ identifier: identifier.trim(), password, remember_me: rememberMe, device_token });
       await applyTokens(tokens, rememberMe);
     },
 
