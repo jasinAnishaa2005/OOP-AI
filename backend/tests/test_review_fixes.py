@@ -1,6 +1,7 @@
 # ruff: noqa: F811  (fixtures are imported from test_exams)
 """Regression tests for the Devin Review findings on the reliability changes."""
 
+import asyncio
 import threading
 import time
 import uuid
@@ -77,6 +78,78 @@ def test_distributed_guessing_is_capped_per_account(client, registered, ip_from_
     monkeypatch.setattr(get_settings(), "auth_account_rate_limit", "5/hour")
     statuses = [login(client, "CSE-2024-001", "wrong-pass1", ip=f"198.51.100.{n}") for n in range(7)]
     assert statuses == [401] * 5 + [429, 429]
+
+
+# ---------- Third review: a filled account-wide cap must not lock out the student's own device ----------
+
+
+def sign_in(client, identifier: str, password: str, ip: str = "10.0.0.1", device_token: str | None = None):
+    body = {"identifier": identifier, "password": password, "device_token": device_token}
+    return client.post("/api/auth/login", json=body, headers={"x-test-ip": ip})
+
+
+def fill_account_cap(client, monkeypatch, identifier: str = "ada@example.com", cap: int = 5) -> None:
+    monkeypatch.setattr(get_settings(), "auth_account_rate_limit", f"{cap}/hour")
+    statuses = [sign_in(client, identifier, "wrong-pass1", ip=f"198.51.100.{n}").status_code for n in range(cap + 1)]
+    assert statuses == [401] * cap + [429]
+
+
+def test_trusted_device_still_signs_in_when_the_account_cap_is_full(client, registered, ip_from_header, monkeypatch):
+    device = sign_in(client, "ada@example.com", PASSWORD).json()["device_token"]
+    assert device
+    fill_account_cap(client, monkeypatch)
+    assert sign_in(client, "ada@example.com", PASSWORD, ip="10.0.0.1").status_code == 429  # no device token
+    assert sign_in(client, "ada@example.com", PASSWORD, ip="192.0.2.7", device_token=device).status_code == 200
+
+
+def test_registration_returns_a_device_token(client, ip_from_header):
+    res = client.post(
+        "/api/auth/register",
+        json={"full_name": "Grace Hopper", "email": "grace@example.com", "password": PASSWORD},
+    )
+    assert res.status_code == 201 and res.json()["device_token"]
+
+
+def test_guesses_with_a_device_token_are_still_capped(client, registered, ip_from_header):
+    device = sign_in(client, "ada@example.com", PASSWORD).json()["device_token"]
+    statuses = [sign_in(client, "ada@example.com", "wrong-pass1", device_token=device).status_code for _ in range(11)]
+    assert statuses == [401] * 10 + [429]
+
+
+def test_forged_or_foreign_device_tokens_get_no_own_budget(client, registered, ip_from_header, monkeypatch):
+    client.post(
+        "/api/auth/register",
+        json={"full_name": "Grace Hopper", "email": "grace@example.com", "password": PASSWORD},
+    )
+    foreign = sign_in(client, "grace@example.com", PASSWORD).json()["device_token"]
+    own = sign_in(client, "ada@example.com", PASSWORD).json()["device_token"]
+    issued, nonce, signature = own.split(".")
+    forged = [f"{issued}.{nonce}.{'A' * len(signature)}", f"{int(issued) + 1}.{nonce}.{signature}", "garbage", foreign]
+    fill_account_cap(client, monkeypatch)
+    for token in forged:
+        assert sign_in(client, "ada@example.com", PASSWORD, device_token=token).status_code == 429
+
+
+def test_expired_device_token_gets_no_own_budget(client, registered, ip_from_header, monkeypatch):
+    device = sign_in(client, "ada@example.com", PASSWORD).json()["device_token"]
+    fill_account_cap(client, monkeypatch)
+    monkeypatch.setattr(get_settings(), "login_device_days", 0)
+    time.sleep(1.1)
+    assert sign_in(client, "ada@example.com", PASSWORD, device_token=device).status_code == 429
+
+
+def test_password_change_revokes_trusted_devices(client, registered, ip_from_header, monkeypatch):
+    from app.core.security import hash_password
+    from app.models import User
+
+    device = sign_in(client, "ada@example.com", PASSWORD).json()["device_token"]
+    with SessionLocal() as db:
+        db.execute(
+            update(User).where(User.email == "ada@example.com").values(password_hash=hash_password("newSecret99"))
+        )
+        db.commit()
+    fill_account_cap(client, monkeypatch)
+    assert sign_in(client, "ada@example.com", "newSecret99", device_token=device).status_code == 429
 
 
 # ---------- Finding 3: one database connection per rate-limited request ----------
@@ -365,22 +438,31 @@ class SlowModels:
     def __init__(self, delay: float, outcome=None):
         self.delay, self.outcome = delay, outcome
         self.started = 0
+        self.cancelled = 0
         self.finished = threading.Event()
 
-    def generate_content(self, **kwargs):
+    async def generate_content(self, **kwargs):
         self.started += 1
-        time.sleep(self.delay)
+        try:
+            await asyncio.sleep(self.delay)
+        except asyncio.CancelledError:
+            self.cancelled += 1
+            raise
         self.finished.set()
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome or SimpleNamespace(text='{"questions": []}', usage_metadata=None)
 
 
+def aio(models):
+    return SimpleNamespace(aio=SimpleNamespace(models=models))
+
+
 def slow_gemini(delay: float, timeout: float = 0.2, outcome=None):
     from app.ai.gemini import GeminiGenerator
 
     models = SlowModels(delay, outcome)
-    return GeminiGenerator("unused", "gemini-test", timeout, client=SimpleNamespace(models=models)), models
+    return GeminiGenerator("unused", "gemini-test", timeout, client=aio(models)), models
 
 
 def test_slow_gemini_reply_times_out_and_the_exam_is_retryable(client, seeded, student, provider):
@@ -399,9 +481,9 @@ def test_slow_gemini_reply_times_out_and_the_exam_is_retryable(client, seeded, s
     assert outcomes == ["timeout"] * get_settings().ai_max_attempts
     assert _ledger(exam_id) == ["failed"]  # a timed-out exam does not use up the daily limit
 
-    # The late replies arrive after the deadline and are discarded: nothing is stored, nothing is regenerated.
-    models.finished.wait(5)
+    # Timed-out calls are cancelled, not left running: no late reply, nothing stored, nothing regenerated.
     time.sleep(1.2)
+    assert not models.finished.is_set()
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(ExamQuestion)) == 0
     from app.ai.fake import FakeGenerator
@@ -419,7 +501,25 @@ def test_late_reply_is_never_returned():
     with pytest.raises(GenerationError) as info:
         generator.generate(REQUEST)
     assert info.value.kind == "timeout" and info.value.retryable
-    assert models.finished.wait(2)  # the reply did come, after the caller had already moved on
+    _wait_for(lambda: models.cancelled == 1)  # the call was cancelled, not left waiting for the reply
+    assert not models.finished.wait(0.6)
+
+
+def _wait_for(condition, seconds: float = 2) -> None:
+    end = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < end, "condition not met in time"
+        time.sleep(0.01)
+
+
+def test_timed_out_calls_do_not_pile_up_threads():
+    generator, models = slow_gemini(delay=5.0, timeout=0.05)
+    before = threading.active_count()
+    for _ in range(5):
+        with pytest.raises(GenerationError):
+            generator.generate(REQUEST)
+    _wait_for(lambda: models.cancelled == 5)
+    assert threading.active_count() <= before + 1  # at most the one shared event-loop thread
 
 
 def test_fallback_after_a_slow_overloaded_primary_stays_within_the_overall_limit():
@@ -430,15 +530,15 @@ def test_fallback_after_a_slow_overloaded_primary_stays_within_the_overall_limit
     class Models:
         calls: list[str] = []
 
-        def generate_content(self, **kwargs):
+        async def generate_content(self, **kwargs):
             self.calls.append(kwargs["model"])
-            time.sleep(0.15 if kwargs["model"] == "a" else 1.0)
+            await asyncio.sleep(0.15 if kwargs["model"] == "a" else 1.0)
             if kwargs["model"] == "a":
                 raise busy
             return SimpleNamespace(text="{}", usage_metadata=None)
 
     models = Models()
-    generator = GeminiGenerator("unused", "a", 0.2, client=SimpleNamespace(models=models), fallback_models=("b",))
+    generator = GeminiGenerator("unused", "a", 0.2, client=aio(models), fallback_models=("b",))
     started = time.monotonic()
     with pytest.raises(GenerationError) as info:
         generator.generate(REQUEST)
@@ -450,13 +550,13 @@ def test_fallback_still_succeeds_within_the_limit():
     from app.ai.gemini import GeminiGenerator
 
     class Models:
-        def generate_content(self, **kwargs):
-            time.sleep(0.05)
+        async def generate_content(self, **kwargs):
+            await asyncio.sleep(0.05)
             if kwargs["model"] == "a":
                 raise errors.APIError(503, {"error": {"message": "busy"}})
             return SimpleNamespace(text='{"questions": []}', usage_metadata=None)
 
-    generator = GeminiGenerator("unused", "a", 0.5, client=SimpleNamespace(models=Models()), fallback_models=("b",))
+    generator = GeminiGenerator("unused", "a", 0.5, client=aio(Models()), fallback_models=("b",))
     assert generator.generate(REQUEST).model == "b"
 
 
@@ -467,7 +567,7 @@ def test_lease_outlasts_the_longest_possible_gemini_request(gemini_settings):
         "unused",
         gemini_settings.gemini_model,
         gemini_settings.ai_timeout_seconds,
-        client=SimpleNamespace(models=None),
+        client=aio(None),
         fallback_models=gemini_settings.gemini_fallback_model_list,
     )
     longest_request = generator.timeout_seconds * len(generator.models)
@@ -486,14 +586,14 @@ def test_a_primary_that_keeps_timing_out_falls_back_to_a_healthy_model():
     class Models:
         calls: list[str] = []
 
-        def generate_content(self, **kwargs):
+        async def generate_content(self, **kwargs):
             self.calls.append(kwargs["model"])
             if kwargs["model"] == "a":
-                time.sleep(1.0)
+                await asyncio.sleep(1.0)
             return SimpleNamespace(text='{"questions": []}', usage_metadata=None)
 
     models = Models()
-    generator = GeminiGenerator("unused", "a", 0.2, client=SimpleNamespace(models=models), fallback_models=("b",))
+    generator = GeminiGenerator("unused", "a", 0.2, client=aio(models), fallback_models=("b",))
     started = time.monotonic()
     assert generator.generate(REQUEST).model == "b"
     assert models.calls == ["a", "b"] and time.monotonic() - started < 0.2 * 2 + 0.15
@@ -507,3 +607,4 @@ def test_when_every_model_times_out_the_request_still_ends_within_the_overall_li
         generator.generate(REQUEST)
     assert info.value.kind == "timeout" and info.value.retryable
     assert models.started == 3 and time.monotonic() - started < 0.2 * 3 + 0.15
+    _wait_for(lambda: models.cancelled == 3)

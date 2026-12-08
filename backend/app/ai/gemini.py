@@ -1,3 +1,5 @@
+import asyncio
+import concurrent.futures
 import threading
 import time
 
@@ -11,6 +13,20 @@ _RETRYABLE_STATUS = {408, 429, 500, 502, 503, 504}
 # Errors that are specific to one model (overloaded, quota, retired), so the next fallback model may still work.
 # A model that times out is treated the same way.
 _TRY_NEXT_MODEL = {404, 429, 500, 503, 504}
+
+
+_loop: asyncio.AbstractEventLoop | None = None
+_loop_lock = threading.Lock()
+
+
+def _event_loop() -> asyncio.AbstractEventLoop:
+    """One background event loop per process runs every Gemini call, so a call past its deadline can be cancelled."""
+    global _loop
+    with _loop_lock:
+        if _loop is None or _loop.is_closed():
+            _loop = asyncio.new_event_loop()
+            threading.Thread(target=_loop.run_forever, name="gemini-calls", daemon=True).start()
+        return _loop
 
 
 class GeminiGenerator:
@@ -61,31 +77,24 @@ class GeminiGenerator:
     ) -> GenerationResponse:
         """The HTTP timeout only bounds each wait for data, so a slowly trickling reply needs a hard wall-clock limit.
 
-        The call runs in a daemon thread; if it misses the deadline its late reply is discarded, never returned."""
+        A call that misses the deadline is cancelled: its HTTP connection is closed and nothing keeps waiting on it."""
         limit = min(self.timeout_seconds, deadline - time.monotonic())
         if limit <= 0:
             raise GenerationError("Gemini request exceeded its time limit", retryable=True, kind="timeout")
-        done = threading.Event()
-        outcome: dict = {}
-
-        def run() -> None:
-            try:
-                outcome["response"] = self._call(model, request, config)
-            except BaseException as exc:  # handed to the caller below
-                outcome["error"] = exc
-            finally:
-                done.set()
-
-        threading.Thread(target=run, name=f"gemini-{model}", daemon=True).start()
-        if not done.wait(limit):
-            raise GenerationError("Gemini request exceeded its time limit", retryable=True, kind="timeout")
-        if "error" in outcome:
-            raise outcome["error"]
-        return outcome["response"]
-
-    def _call(self, model: str, request: GenerationRequest, config: types.GenerateContentConfig) -> GenerationResponse:
+        future = asyncio.run_coroutine_threadsafe(self._call(model, request, config), _event_loop())
         try:
-            response = self._client.models.generate_content(model=model, contents=request.prompt, config=config)
+            return future.result(timeout=limit)
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            raise GenerationError("Gemini request exceeded its time limit", retryable=True, kind="timeout") from None
+
+    async def _call(
+        self, model: str, request: GenerationRequest, config: types.GenerateContentConfig
+    ) -> GenerationResponse:
+        try:
+            response = await self._client.aio.models.generate_content(
+                model=model, contents=request.prompt, config=config
+            )
         except errors.APIError as exc:
             kind = "rate_limited" if exc.code == 429 else "provider_error"
             raise GenerationError(
