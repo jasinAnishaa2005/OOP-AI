@@ -1,4 +1,9 @@
+import base64
+import hashlib
+import hmac
 import logging
+import secrets
+import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -76,6 +81,34 @@ def find_login_user(db: Session, identifier: str) -> User | None:
 def login_subject(user: User | None, identifier: str) -> str:
     """One rate-limit identity per account, whichever of its identifiers (email or student ID) is typed."""
     return f"user:{user.id}" if user else f"unknown:{identifier.strip().lower()}"
+
+
+def _device_signature(user: User, issued: int, nonce: str) -> str:
+    # The password hash and token version are signed in, so a password change or a block revokes every trusted device.
+    message = f"login-device:{user.id}:{issued}:{nonce}:{user.password_hash}:{user.token_version}".encode()
+    digest = hmac.new(get_settings().jwt_secret_key.encode(), message, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
+def issue_device_token(user: User) -> str:
+    issued, nonce = int(time.time()), secrets.token_urlsafe(12)
+    return f"{issued}.{nonce}.{_device_signature(user, issued, nonce)}"
+
+
+def trusted_device(user: User | None, token: str | None) -> str | None:
+    """The device's rate-limit key if `token` came from an earlier correct sign-in to `user`, otherwise None."""
+    if user is None or not token:
+        return None
+    try:
+        issued_text, nonce, signature = token.split(".")
+        issued = int(issued_text)
+    except ValueError:
+        return None
+    if not 0 <= time.time() - issued <= get_settings().login_device_days * 86400:
+        return None
+    if not hmac.compare_digest(signature, _device_signature(user, issued, nonce)):
+        return None
+    return nonce
 
 
 def authenticate(db: Session, identifier: str, password: str, user: User | None = None) -> User:
