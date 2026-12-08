@@ -166,6 +166,12 @@ def test_admin_blocks_and_unblocks_users(client, seeded, registered, admin):
     # A token from before the block is simply invalid; it must not sign the user out of the new session.
     assert client.post("/api/auth/refresh", json={"refresh_token": registered["refresh_token"]}).status_code == 401
     assert client.post("/api/auth/refresh", json={"refresh_token": fresh.json()["refresh_token"]}).status_code == 200
+    # Unblocking does not bring back access tokens issued before the block, even though they have not expired.
+    assert client.get("/api/me/results", headers=student).status_code == 401
+    assert (
+        client.get("/api/me/results", headers={"Authorization": f"Bearer {fresh.json()['access_token']}"}).status_code
+        == 200
+    )
 
 
 def test_breakdown_ranks_by_exact_score_and_keeps_near_perfect_topics():

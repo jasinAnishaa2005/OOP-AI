@@ -11,7 +11,7 @@ from alembic import command
 from alembic.config import Config
 from app.config import get_settings
 
-BEFORE, SPLIT = "7b3e5d9f1a64", "4d8a2c6f1b37"
+BEFORE, SPLIT, TOKEN_VERSION = "7b3e5d9f1a64", "4d8a2c6f1b37", "9e4b7c2a5d18"
 
 
 @pytest.fixture
@@ -66,3 +66,23 @@ def test_split_sequences_keep_responses_and_roll_back(alembic_db):
     assert _responses(engine) == before
     command.upgrade(cfg, "head")
     assert [r["answer_seq"] for r in _responses(engine)] == [r["seq"] for r in before]
+
+
+def test_token_version_starts_at_zero_and_rolls_back(alembic_db):
+    cfg, engine = alembic_db
+    command.upgrade(cfg, SPLIT)
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "INSERT INTO users (id, email, full_name, password_hash, role, is_active) "
+                "VALUES (:id, 'ada@example.com', 'Ada', 'x', 'student', 1)"
+            ),
+            {"id": uuid.uuid4().hex},
+        )
+    command.upgrade(cfg, TOKEN_VERSION)
+    with engine.connect() as conn:
+        assert conn.execute(sa.text("SELECT email, token_version FROM users")).all() == [("ada@example.com", 0)]
+    command.downgrade(cfg, SPLIT)
+    with engine.connect() as conn:
+        assert conn.execute(sa.text("SELECT email FROM users")).all() == [("ada@example.com",)]
+        assert "token_version" not in {c["name"] for c in sa.inspect(conn).get_columns("users")}

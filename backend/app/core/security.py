@@ -35,7 +35,7 @@ def hash_opaque_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_access_token(user_id: uuid.UUID) -> tuple[str, datetime]:
+def create_access_token(user_id: uuid.UUID, token_version: int = 0) -> tuple[str, datetime]:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     expires_at = now + timedelta(minutes=settings.access_token_minutes)
@@ -45,6 +45,7 @@ def create_access_token(user_id: uuid.UUID) -> tuple[str, datetime]:
         "iat": now,
         "exp": expires_at,
         "type": "access",
+        "ver": token_version,
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm), expires_at
 
