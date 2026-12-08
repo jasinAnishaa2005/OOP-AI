@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, func, true
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, Integer, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -25,6 +25,8 @@ class User(Base):
         Enum(UserRole, name="user_role"), default=UserRole.student, server_default=UserRole.student.value
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    # Carried in every access token; raising it invalidates all access tokens issued before (block, password reset).
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
