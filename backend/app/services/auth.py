@@ -95,7 +95,7 @@ def authenticate(db: Session, identifier: str, password: str, user: User | None 
 
 def issue_tokens(db: Session, user: User, remember_me: bool = False) -> IssuedTokens:
     settings = get_settings()
-    access_token, access_expires = create_access_token(user.id)
+    access_token, access_expires = create_access_token(user.id, user.token_version)
     refresh_token = generate_opaque_token()
     days = settings.remember_me_refresh_token_days if remember_me else settings.refresh_token_days
     db.add(
@@ -139,7 +139,7 @@ def rotate_refresh_token(db: Session, refresh_token: str) -> IssuedTokens:
         _revoke_all_refresh_tokens(db, user.id)
         db.commit()
         raise AuthError("Invalid or expired refresh token", status_code=401)
-    access_token, access_expires = create_access_token(user.id)
+    access_token, access_expires = create_access_token(user.id, user.token_version)
     new_refresh = generate_opaque_token()
     db.add(RefreshToken(user_id=user.id, token_hash=hash_opaque_token(new_refresh), expires_at=now + remaining))
     db.commit()
@@ -231,6 +231,7 @@ def reset_password(db: Session, token: str, new_password: str) -> None:
         db.rollback()
         raise AuthError("Invalid or expired reset token", status_code=400)
     user.password_hash = hash_password(new_password)
+    user.token_version += 1
     db.execute(
         update(PasswordResetToken)
         .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
