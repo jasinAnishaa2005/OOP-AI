@@ -1,3 +1,5 @@
+import socket
+import threading
 from types import SimpleNamespace
 
 import httpx
@@ -17,16 +19,21 @@ class FakeModels:
         self.outcome = outcome
         self.calls = []
 
-    def generate_content(self, **kwargs):
+    async def generate_content(self, **kwargs):
         self.calls.append(kwargs)
         if isinstance(self.outcome, Exception):
             raise self.outcome
         return self.outcome
 
 
+def aio(models):
+    """A stand-in for the Gemini client: only its async API is used."""
+    return SimpleNamespace(aio=SimpleNamespace(models=models))
+
+
 def gen(outcome) -> tuple[GeminiGenerator, FakeModels]:
     models = FakeModels(outcome)
-    return GeminiGenerator("unused", "gemini-test", 30, client=SimpleNamespace(models=models)), models
+    return GeminiGenerator("unused", "gemini-test", 30, client=aio(models)), models
 
 
 def test_structured_request_and_usage():
@@ -77,7 +84,7 @@ class ByModel:
         self.outcomes = outcomes
         self.calls = []
 
-    def generate_content(self, **kwargs):
+    async def generate_content(self, **kwargs):
         self.calls.append(kwargs["model"])
         outcome = self.outcomes[kwargs["model"]]
         if isinstance(outcome, Exception):
@@ -88,14 +95,14 @@ class ByModel:
 def test_falls_back_when_primary_model_is_overloaded():
     ok = SimpleNamespace(text='{"questions": []}', usage_metadata=None)
     models = ByModel({"a": errors.APIError(503, {"error": {"message": "busy"}}), "b": ok})
-    g = GeminiGenerator("unused", "a", 30, client=SimpleNamespace(models=models), fallback_models=("b",))
+    g = GeminiGenerator("unused", "a", 30, client=aio(models), fallback_models=("b",))
     res = g.generate(REQUEST)
     assert models.calls == ["a", "b"] and res.model == "b"
 
 
 def test_no_fallback_on_request_errors():
     models = ByModel({"a": errors.APIError(400, {"error": {"message": "bad"}}), "b": None})
-    g = GeminiGenerator("unused", "a", 30, client=SimpleNamespace(models=models), fallback_models=("b",))
+    g = GeminiGenerator("unused", "a", 30, client=aio(models), fallback_models=("b",))
     with pytest.raises(GenerationError):
         g.generate(REQUEST)
     assert models.calls == ["a"]
@@ -104,7 +111,7 @@ def test_no_fallback_on_request_errors():
 def test_last_fallback_error_is_raised():
     busy = errors.APIError(503, {"error": {"message": "busy"}})
     models = ByModel({"a": busy, "b": busy})
-    g = GeminiGenerator("unused", "a", 30, client=SimpleNamespace(models=models), fallback_models=("b", "a"))
+    g = GeminiGenerator("unused", "a", 30, client=aio(models), fallback_models=("b", "a"))
     with pytest.raises(GenerationError) as info:
         g.generate(REQUEST)
     assert models.calls == ["a", "b"] and info.value.retryable
@@ -117,7 +124,38 @@ def test_transient_error_wins_over_later_missing_model():
             "b": errors.APIError(404, {"error": {"message": "gone"}}),
         }
     )
-    g = GeminiGenerator("unused", "a", 30, client=SimpleNamespace(models=models), fallback_models=("b",))
+    g = GeminiGenerator("unused", "a", 30, client=aio(models), fallback_models=("b",))
     with pytest.raises(GenerationError) as info:
         g.generate(REQUEST)
     assert models.calls == ["a", "b"] and info.value.retryable
+
+
+def test_call_past_its_deadline_closes_its_connection():
+    """With the real SDK against a server that never answers: the timed-out call is cancelled, not left waiting."""
+    from google import genai
+    from google.genai import types
+
+    server = socket.create_server(("127.0.0.1", 0))
+    closed = threading.Event()
+
+    def serve():
+        conn, _ = server.accept()
+        conn.settimeout(5)
+        try:
+            while conn.recv(65536):  # read the request, never reply, wait for the client to hang up
+                pass
+            closed.set()
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    base_url = f"http://127.0.0.1:{server.getsockname()[1]}"
+    client = genai.Client(api_key="unused", http_options=types.HttpOptions(base_url=base_url, timeout=30_000))
+    g = GeminiGenerator("unused", "gemini-test", 0.3, client=client)
+    with pytest.raises(GenerationError) as info:
+        g.generate(REQUEST)
+    assert info.value.kind == "timeout" and info.value.retryable
+    assert closed.wait(3)
+    server.close()

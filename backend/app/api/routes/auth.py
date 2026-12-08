@@ -31,12 +31,13 @@ def _limit(db: Session, request: Request, scope: str, identifier: str | None = N
         limiter.enforce(db, f"auth:{scope}:account", identifier, settings.auth_rate_limit)
 
 
-def _tokens_response(tokens: auth_service.IssuedTokens) -> TokenResponse:
+def _tokens_response(tokens: auth_service.IssuedTokens, device_token: str | None = None) -> TokenResponse:
     return TokenResponse(
         access_token=tokens.access_token,
         refresh_token=tokens.refresh_token,
         expires_in=tokens.expires_in,
         user=UserOut.model_validate(tokens.user),
+        device_token=device_token,
     )
 
 
@@ -51,7 +52,7 @@ def register(request: Request, body: RegisterRequest, db: Session = Depends(get_
         user = auth_service.register_user(db, body)
     except auth_service.AuthError as exc:
         _raise(exc)
-    return _tokens_response(auth_service.issue_tokens(db, user))
+    return _tokens_response(auth_service.issue_tokens(db, user), auth_service.issue_device_token(user))
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -61,13 +62,29 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)) -
     limiter.enforce(db, "auth:login:ip", ip, settings.auth_ip_rate_limit)
     account = auth_service.find_login_user(db, body.identifier)
     subject = auth_service.login_subject(account, body.identifier)
-    # Failed guesses are capped per account from one network, and more loosely per account from everywhere,
-    # so a stranger cannot lock a student out by spending a single shared budget.
-    charged = [limiter.enforce(db, "auth:login:account-ip", f"{subject}|{ip}", settings.auth_rate_limit)]
+    device = auth_service.trusted_device(account, body.device_token)
+    if device:
+        # A device that signed in to this account before has budgets of its own: guesses from anywhere else,
+        # even ones that fill the account-wide cap, cannot lock the student out on it.
+        key = f"{subject}|device:{device}"
+        budgets = [
+            ("auth:login:device", key, settings.auth_rate_limit),
+            ("auth:login:device-cap", key, settings.auth_account_rate_limit),
+        ]
+    else:
+        # Failed guesses are capped per account from one network, and more loosely per account from everywhere,
+        # so a stranger cannot lock a student out by spending a single shared budget.
+        budgets = [
+            ("auth:login:account-ip", f"{subject}|{ip}", settings.auth_rate_limit),
+            ("auth:login:account", subject, settings.auth_account_rate_limit),
+        ]
+    charged = []
     try:
-        charged.append(limiter.enforce(db, "auth:login:account", subject, settings.auth_account_rate_limit))
+        for scope, key, limit in budgets:
+            charged.append(limiter.enforce(db, scope, key, limit))
     except HTTPException:
-        limiter.refund(db, charged[0])  # rejected before the password was checked, so it was not a guess
+        for bucket in charged:  # rejected before the password was checked, so it was not a guess
+            limiter.refund(db, bucket)
         raise
     try:
         user = auth_service.authenticate(db, body.identifier, body.password, account)
@@ -75,7 +92,8 @@ def login(request: Request, body: LoginRequest, db: Session = Depends(get_db)) -
         _raise(exc)
     for bucket in charged:  # a correct password is not a guess
         limiter.refund(db, bucket)
-    return _tokens_response(auth_service.issue_tokens(db, user, remember_me=body.remember_me))
+    tokens = auth_service.issue_tokens(db, user, remember_me=body.remember_me)
+    return _tokens_response(tokens, auth_service.issue_device_token(user))
 
 
 @router.post("/refresh", response_model=TokenResponse)
