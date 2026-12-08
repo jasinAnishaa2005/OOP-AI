@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # elsewhere cannot lock a student out, plus a looser cap per account across all IPs against distributed guessing.
     auth_rate_limit: str = "10/minute"
     auth_account_rate_limit: str = "100/hour"
+    # A device that signed in correctly gets a signed device token; with it, its sign-ins use their own budgets, so
+    # failed guesses from elsewhere cannot lock the student out on that device. A password change revokes it.
+    login_device_days: int = 90
     # Per client IP; generous because a whole campus can share one address behind NAT.
     auth_ip_rate_limit: str = "100/minute"
 
@@ -60,7 +63,7 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash"
     # Comma-separated models tried in order when the primary one is overloaded, rate-limited or unavailable.
-    gemini_fallback_models: str = "gemini-3-flash-preview,gemini-flash-lite-latest"
+    gemini_fallback_models: str = "gemini-3.5-flash-lite"
     ai_timeout_seconds: int = Field(default=300, ge=1)
     ai_max_attempts: int = Field(default=3, ge=1, le=5)
     ai_retry_backoff_seconds: float = 10.0
