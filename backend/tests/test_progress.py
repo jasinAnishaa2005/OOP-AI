@@ -174,6 +174,25 @@ def test_admin_blocks_and_unblocks_users(client, seeded, registered, admin):
     )
 
 
+def test_blocking_revokes_trusted_login_devices(client, seeded, registered, admin):
+    from sqlalchemy import select
+
+    from app.db import SessionLocal
+    from app.models import User
+    from app.services.auth import trusted_device
+
+    def trusted() -> bool:
+        with SessionLocal() as db:
+            user = db.scalar(select(User).where(User.email == VALID_USER["email"].lower()))
+            return trusted_device(user, registered["device_token"]) is not None
+
+    assert trusted()
+    user_id = client.get("/api/admin/users?q=ada", headers=admin).json()["items"][0]["id"]
+    client.patch(f"/api/admin/users/{user_id}", json={"is_active": False}, headers=admin)
+    client.patch(f"/api/admin/users/{user_id}", json={"is_active": True}, headers=admin)
+    assert not trusted()
+
+
 def test_breakdown_ranks_by_exact_score_and_keeps_near_perfect_topics():
     from app.services.progress import _breakdown
 
