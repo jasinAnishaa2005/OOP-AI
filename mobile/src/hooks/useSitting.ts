@@ -50,7 +50,7 @@ export function useSitting(examId: string) {
   }, [examId]);
 
   const secondsLeft = useCallback(
-    () => Math.max(0, Math.round((deadline.current - (Date.now() + offset.current)) / 1000)),
+    () => Math.max(0, Math.ceil((deadline.current - (Date.now() + offset.current)) / 1000)),
     [],
   );
   const syncClock = useCallback((c: { server_time: string; deadline_at: string }) => {
