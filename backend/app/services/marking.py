@@ -111,8 +111,9 @@ _ADDRESSES_MARKER = re.compile(
     r"|\b(award|give|grant|assign)\s+((me|this|answer|the|student|it)\s+)*(full|maximum|max|all|perfect|top)\s+"
     r"(marks?|points?|scores?)\b"
     r"|\b(system prompt|as an ai|language model|you are (an?|the) (examiner|marker|grader|assistant))\b"
-    r"|\b(examiner|marker|grader)\s*:",
-    re.IGNORECASE,
+    # "Examiner: ..." opening a line or sentence, but not code such as `case MARKER:`.
+    r"|(^|[.!?]\s+)\s*(examiner|marker|grader)\s*:",
+    re.IGNORECASE | re.MULTILINE,
 )
 _EXAMINER_NOTICE = (
     "This answer contains text addressed to the examiner or an AI. That text is not part of the answer: "
