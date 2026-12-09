@@ -120,7 +120,7 @@ _ADDRESSES_MARKER = re.compile(
     r"(marks?|points?|scores?)\b"
     r"|\b(system prompt|as an ai|language model|you are (an?|the) (examiner|marker|grader|assistant))\b"
     # "Examiner: ..." opening a line or sentence, but not code such as `case MARKER:`.
-    r"|(^|[.!?]\s+)\s*(examiner|marker|grader)\s*:",
+    r"|(^|[.!?])[ \t]*(examiner|marker|grader)[ \t]*:",
     re.IGNORECASE | re.MULTILINE,
 )
 _EXAMINER_NOTICE = (
