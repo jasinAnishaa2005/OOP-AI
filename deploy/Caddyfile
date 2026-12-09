@@ -1,0 +1,24 @@
+# HTTPS termination and reverse proxy. Caddy obtains and renews the certificate for {$DOMAIN} automatically.
+# Incoming X-Forwarded-* headers from clients are discarded (no trusted_proxies), so the API sees the real address.
+{$DOMAIN} {
+	{$CADDY_TLS}
+	encode zstd gzip
+	request_body {
+		max_size 2MB
+	}
+	header -Server
+	reverse_proxy api:8000 {
+		health_uri /api/ready
+		health_interval 15s
+	}
+	log {
+		output stdout
+		# Drop query strings: admin user searches carry student emails, names and IDs.
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.*$ ""
+			}
+		}
+	}
+}
