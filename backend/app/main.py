@@ -11,7 +11,10 @@ from app.services.generation_worker import GenerationRecovery
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    recovery = GenerationRecovery() if get_settings().generation_recovery_enabled else None
+    settings = get_settings()
+    # With dedicated workers, recovery runs there and the API process never generates.
+    in_api = settings.generation_execution == "api" and settings.generation_recovery_enabled
+    recovery = GenerationRecovery() if in_api else None
     if recovery:
         recovery.start()
     yield
