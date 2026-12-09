@@ -84,8 +84,8 @@ def login_subject(user: User | None, identifier: str) -> str:
 
 
 def _device_signature(user: User, issued: int, nonce: str) -> str:
-    # The password hash is signed in, so changing the password revokes every trusted device.
-    message = f"login-device:{user.id}:{issued}:{nonce}:{user.password_hash}".encode()
+    # The password hash and token version are signed in, so a password change or a block revokes every trusted device.
+    message = f"login-device:{user.id}:{issued}:{nonce}:{user.password_hash}:{user.token_version}".encode()
     digest = hmac.new(get_settings().jwt_secret_key.encode(), message, hashlib.sha256).digest()
     return base64.urlsafe_b64encode(digest).decode().rstrip("=")
 
@@ -128,7 +128,7 @@ def authenticate(db: Session, identifier: str, password: str, user: User | None 
 
 def issue_tokens(db: Session, user: User, remember_me: bool = False) -> IssuedTokens:
     settings = get_settings()
-    access_token, access_expires = create_access_token(user.id)
+    access_token, access_expires = create_access_token(user.id, user.token_version)
     refresh_token = generate_opaque_token()
     days = settings.remember_me_refresh_token_days if remember_me else settings.refresh_token_days
     db.add(
@@ -172,7 +172,7 @@ def rotate_refresh_token(db: Session, refresh_token: str) -> IssuedTokens:
         _revoke_all_refresh_tokens(db, user.id)
         db.commit()
         raise AuthError("Invalid or expired refresh token", status_code=401)
-    access_token, access_expires = create_access_token(user.id)
+    access_token, access_expires = create_access_token(user.id, user.token_version)
     new_refresh = generate_opaque_token()
     db.add(RefreshToken(user_id=user.id, token_hash=hash_opaque_token(new_refresh), expires_at=now + remaining))
     db.commit()
@@ -264,6 +264,8 @@ def reset_password(db: Session, token: str, new_password: str) -> None:
         db.rollback()
         raise AuthError("Invalid or expired reset token", status_code=400)
     user.password_hash = hash_password(new_password)
+    # Incremented in SQL, so a block committed meanwhile is not overwritten with a stale version.
+    user.token_version = User.token_version + 1
     db.execute(
         update(PasswordResetToken)
         .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))

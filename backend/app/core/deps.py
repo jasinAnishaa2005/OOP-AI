@@ -40,7 +40,8 @@ def get_auth_context(
     if is_access_token_revoked(db, payload["jti"]):
         raise _unauthorized("Token has been revoked")
     user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    # Tokens issued before the version claim existed count as version 0.
+    if user is None or not user.is_active or payload.get("ver", 0) != user.token_version:
         raise _unauthorized("Invalid or expired token")
     return AuthContext(user=user, token_payload=payload)
 

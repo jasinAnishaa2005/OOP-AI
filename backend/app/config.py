@@ -26,6 +26,11 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     app_name: str = "OOP-AI"
     api_prefix: str = "/api"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    # "json": one JSON object per line for log aggregation; "text" for reading in a terminal.
+    log_format: Literal["json", "text"] = "json"
+    # Interactive API docs at {API_PREFIX}/docs. Off in production unless explicitly enabled.
+    api_docs_enabled: bool | None = None
 
     database_url: str = "postgresql+psycopg://oopai:oopai@localhost:5432/oopai"
 
@@ -140,6 +145,10 @@ class Settings(BaseSettings):
         if self.environment == "production" and self.sandbox_mode == "remote" and len(token) < 32:
             raise ValueError("SANDBOX_TOKEN must be at least 32 characters in production")
         return self
+
+    @property
+    def docs_enabled(self) -> bool:
+        return self.api_docs_enabled if self.api_docs_enabled is not None else self.environment != "production"
 
     @property
     def gemini_fallback_model_list(self) -> tuple[str, ...]:
