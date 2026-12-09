@@ -54,6 +54,8 @@ only one that knows the new revision: `docker compose ... run --rm migrate alemb
 `migrate` and `/api/ready` then see the revision they expect. If the downgrade would lose data the old code needs,
 restore the backup taken in step 1 instead (see Restore); data written since that backup is lost, so prefer fixing
 forward.
+Downgrading past `9e4b7c2a5d18` (per-user token versions) drops the versions that revoke old sign-ins, so rotate
+`JWT_SECRET_KEY` at the same time; everyone then signs in again.
 
 ## Backups and restore
 
