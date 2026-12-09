@@ -16,6 +16,7 @@ from app.config import get_settings
 from app.core.rate_limit import limiter
 from app.db import SessionLocal
 from app.services.exam_generation import claim_next_pending, recover_stuck_exams, run_generation
+from app.services.marking import claim_next_marking, recover_stuck_markings, run_marking
 from app.services.sittings import expire_overdue_sittings
 
 logger = logging.getLogger(__name__)
@@ -49,12 +50,19 @@ class GenerationRecovery:
             self._pool.submit(self._run, exam_id)
             submitted.append(exam_id)
         expire_overdue_sittings()
+        for sitting_id in recover_stuck_markings():
+            with self._lock:
+                if sitting_id in self._in_flight:
+                    continue
+                self._in_flight.add(sitting_id)
+            self._pool.submit(self._run, sitting_id, run_marking)
+            submitted.append(sitting_id)
         limiter.purge_expired()
         return submitted
 
-    def _run(self, exam_id: uuid.UUID) -> None:
+    def _run(self, exam_id: uuid.UUID, job: Callable = run_generation) -> None:
         try:
-            run_generation(exam_id, get_exam_generator())
+            job(exam_id, get_exam_generator())
         except Exception:
             logger.exception("Exam %s: recovery run could not start", exam_id)
         finally:
@@ -105,6 +113,7 @@ class GenerationWorker:
             self._next_recovery = time.monotonic() + self.recovery_interval
             if self.recovery_enabled:
                 recover_stuck_exams()
+                recover_stuck_markings()
             # Auto-submitting overdue exams is not generation recovery: it always runs.
             expire_overdue_sittings()
             limiter.purge_expired()
@@ -114,13 +123,17 @@ class GenerationWorker:
         started = []
         for _ in range(free):
             generator = self._generator_factory()
+            # Marking first: a student is waiting on a submitted exam's result.
+            job = run_marking
             with SessionLocal() as db:
-                claimed = claim_next_pending(db, generator)
+                claimed = claim_next_marking(db, generator)
+                if claimed is None:
+                    job, claimed = run_generation, claim_next_pending(db, generator)
             if claimed is None:
                 break
             exam_id, run_id = claimed
             thread = threading.Thread(
-                target=self._run, args=(exam_id, generator, run_id), name=f"exam-{exam_id}", daemon=True
+                target=self._run, args=(exam_id, generator, run_id, job), name=f"job-{exam_id}", daemon=True
             )
             with self._lock:
                 self._in_flight[exam_id] = thread
@@ -128,9 +141,11 @@ class GenerationWorker:
             started.append(exam_id)
         return started
 
-    def _run(self, exam_id: uuid.UUID, generator: ExamGenerator, run_id: uuid.UUID) -> None:
+    def _run(
+        self, exam_id: uuid.UUID, generator: ExamGenerator, run_id: uuid.UUID, job: Callable = run_generation
+    ) -> None:
         try:
-            run_generation(exam_id, generator, run_id=run_id)
+            job(exam_id, generator, run_id=run_id)
         except Exception:
             logger.exception("Exam %s: worker run could not start", exam_id)
         finally:
