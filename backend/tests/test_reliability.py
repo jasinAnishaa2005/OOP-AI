@@ -18,7 +18,17 @@ from app.models import Exam, ExamGenerationRequest, ExamQuestion, RateLimitBucke
 from app.services import exam_generation
 from app.services.exam_generation import recover_stuck_exams, run_generation
 from app.services.generation_worker import GenerationRecovery
-from tests.test_exams import ScriptedGenerator, custom, other, provider, sec, seeded, student, topic_ids  # noqa: F401
+from tests.test_exams import (  # noqa: F401
+    ScriptedGenerator,
+    custom,
+    opened,
+    other,
+    provider,
+    sec,
+    seeded,
+    student,
+    topic_ids,
+)
 
 
 def body() -> dict:
@@ -94,7 +104,7 @@ def test_retrying_a_stuck_exam_releases_the_abandoned_run(client, seeded, studen
     exam_id = _new_exam(client, student)
     _simulate_crash(exam_id, "generating", timedelta(hours=2))
     assert client.post(f"/api/exams/{exam_id}/retry", headers=student).status_code == 202
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready"
+    assert opened(client, student, exam_id)["status"] == "ready"
     assert sorted(_ledger(exam_id)) == ["failed", "succeeded"]
 
 
@@ -133,7 +143,7 @@ def test_recovery_regenerates_exam_abandoned_mid_generation(client, seeded, stud
     _simulate_crash(exam_id, "generating", timedelta(hours=1))
     assert recover_stuck_exams() == [uuid.UUID(exam_id)]
     run_generation(uuid.UUID(exam_id), ScriptedGenerator())
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "ready" and len(exam["questions"]) == 2
     assert _ledger(exam_id) == ["succeeded"]
 
@@ -158,11 +168,11 @@ def test_recovery_gives_up_after_max_runs_and_releases_quota(client, seeded, stu
     exam_id = _new_exam(client, student)
     _simulate_crash(exam_id, "generating", timedelta(hours=1), runs=get_settings().generation_max_runs)
     assert recover_stuck_exams() == []
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "failed" and "interrupted" in exam["failure_reason"]
     assert _ledger(exam_id) == ["failed"]
     assert client.post(f"/api/exams/{exam_id}/retry", headers=student).status_code == 202
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready"
+    assert opened(client, student, exam_id)["status"] == "ready"
 
 
 def test_stale_worker_cannot_overwrite_recovered_run(client, seeded, student):
@@ -173,7 +183,7 @@ def test_stale_worker_cannot_overwrite_recovered_run(client, seeded, student):
     recover_stuck_exams()
     run_generation(uuid.UUID(exam_id), ScriptedGenerator())
     exam_generation._fail(uuid.UUID(exam_id), "late failure from the old worker", stale_run)
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready"
+    assert opened(client, student, exam_id)["status"] == "ready"
 
 
 def test_parallel_sweepers_generate_each_exam_once(client, seeded, student):
@@ -209,10 +219,10 @@ def test_recovery_worker_sweeps_on_startup(client, seeded, student, monkeypatch)
     try:
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
-            if client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready":
+            if opened(client, student, exam_id)["status"] == "ready":
                 break
             time.sleep(0.1)
-        assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready"
+        assert opened(client, student, exam_id)["status"] == "ready"
     finally:
         recovery.stop()
 

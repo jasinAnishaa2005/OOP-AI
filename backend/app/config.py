@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     exam_create_rate_limit: str = "10/minute"  # per student, shared by all workers
     exam_daily_limit: int = 30
 
+    # Taking exams. Saves arriving up to this many seconds after the deadline still count (requests already in
+    # flight when time ran out); after that the sitting is submitted automatically.
+    exam_submit_grace_seconds: int = Field(default=10, ge=0, le=120)
+    exam_save_rate_limit: str = "120/minute"  # per student: autosaves, starts and submissions
+
     # Where exams are generated. "api": inside the API process (development and tests). "worker": the API only
     # stores the exam as pending; separate `python -m app.worker` processes take pending exams from the database,
     # so a crash, restart or deploy of the API never loses or blocks a generation. Production requires "worker".
@@ -93,7 +98,13 @@ class Settings(BaseSettings):
             raise ValueError("JWT_SECRET_KEY must be set to at least 32 characters")
         return value
 
-    @field_validator("auth_rate_limit", "auth_account_rate_limit", "auth_ip_rate_limit", "exam_create_rate_limit")
+    @field_validator(
+        "auth_rate_limit",
+        "auth_account_rate_limit",
+        "auth_ip_rate_limit",
+        "exam_create_rate_limit",
+        "exam_save_rate_limit",
+    )
     @classmethod
     def _valid_rate_limit(cls, value: str) -> str:
         parse_limit(value)

@@ -25,7 +25,7 @@ from app.models import Exam, ExamGenerationAttempt, ExamQuestion
 from app.services import exam_generation
 from app.services import exams as exams_service
 from app.services.exam_generation import generation_lease, recover_stuck_exams, run_generation
-from tests.test_exams import ScriptedGenerator, provider, seeded, student  # noqa: F401
+from tests.test_exams import ScriptedGenerator, opened, provider, seeded, student  # noqa: F401
 from tests.test_reliability import _ledger, _new_exam, _simulate_crash, body
 
 PASSWORD = "objects4ever"
@@ -232,7 +232,7 @@ def test_sweep_does_not_fail_a_retry_started_after_it_looked(client, seeded, stu
     assert recover_stuck_exams() == []
     assert len(queued) == 1
     run_generation(*queued[0])
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "ready" and exam["failure_reason"] is None
     assert sorted(_ledger(exam_id)) == ["failed", "succeeded"]
 
@@ -241,7 +241,7 @@ def test_sweep_still_fails_exams_that_stay_abandoned(client, seeded, student):
     exam_id = _new_exam(client, student)
     _simulate_crash(exam_id, "pending", timedelta(hours=2), runs=get_settings().generation_max_runs)
     assert recover_stuck_exams() == []
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "failed"
+    assert opened(client, student, exam_id)["status"] == "failed"
     assert _ledger(exam_id) == ["failed"]
 
 
@@ -325,7 +325,7 @@ def test_retry_racing_a_finishing_run_waits_instead_of_deadlocking(client, seede
     worker.join(20)
     assert not errors
     assert res.status_code == 409, res.text  # the retry saw the finished exam after waiting for its lock
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert exam["status"] == "ready" and len(exam["questions"]) == 2
     assert _ledger(exam_id) == ["succeeded"]
 
@@ -350,7 +350,7 @@ def test_concurrent_retries_of_a_failed_exam_start_one_run(client, seeded, stude
     for t in threads:
         t.join()
     assert sorted(statuses) == [202] + [409] * 5
-    assert client.get(f"/api/exams/{exam_id}", headers=student).json()["status"] == "ready"
+    assert opened(client, student, exam_id)["status"] == "ready"
 
 
 # ---------- Finding 7: zero or negative rate-limit periods ----------
@@ -470,7 +470,7 @@ def test_slow_gemini_reply_times_out_and_the_exam_is_retryable(client, seeded, s
     provider(generator)
     started = time.monotonic()
     exam_id = _new_exam(client, student)
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     assert time.monotonic() - started < 5
     assert exam["status"] == "failed" and "unavailable" in exam["failure_reason"]
     assert models.started == get_settings().ai_max_attempts  # retry limit unchanged
@@ -490,7 +490,7 @@ def test_slow_gemini_reply_times_out_and_the_exam_is_retryable(client, seeded, s
 
     provider(FakeGenerator())
     assert client.post(f"/api/exams/{exam_id}/retry", headers=student).status_code == 202
-    exam = client.get(f"/api/exams/{exam_id}", headers=student).json()
+    exam = opened(client, student, exam_id)
     with SessionLocal() as db:
         stored = db.scalar(select(func.count()).select_from(ExamQuestion))
     assert exam["status"] == "ready" and stored == len(exam["questions"])

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import admin_exams, admin_topics, auth, exams, health, topics
+from app.api.routes import admin_exams, admin_topics, auth, exams, health, sittings, topics
 from app.config import get_settings
 from app.services.generation_worker import GenerationRecovery
 
@@ -43,6 +43,7 @@ def create_app() -> FastAPI:
     app.include_router(topics.router, prefix=settings.api_prefix)
     app.include_router(admin_topics.router, prefix=settings.api_prefix)
     app.include_router(exams.router, prefix=settings.api_prefix)
+    app.include_router(sittings.router, prefix=settings.api_prefix)
     app.include_router(admin_exams.router, prefix=settings.api_prefix)
     return app
 
