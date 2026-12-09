@@ -3,6 +3,7 @@
 
 import json
 import threading
+import time
 import uuid
 from datetime import timedelta
 
@@ -175,6 +176,24 @@ def test_addresses_marker_detection(answer, flagged):
     from app.services.marking import addresses_marker
 
     assert addresses_marker(answer) is flagged
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        ". " + " " * 20000,
+        "\n" * 20000,
+        (".\t" * 10000),
+        "ignore " + " " * 20000 + "x",
+        ("award " * 3000) + "full",
+    ],
+)
+def test_addresses_marker_is_fast_on_adversarial_whitespace(answer):
+    from app.services.marking import addresses_marker
+
+    started = time.perf_counter()
+    addresses_marker(answer)
+    assert time.perf_counter() - started < 0.2
 
 
 def test_marks_are_rounded_to_halves_and_capped_by_the_rubric(client, seeded, student, marker):
