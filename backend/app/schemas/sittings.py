@@ -89,3 +89,22 @@ class SittingOut(SittingClock):
     flagged_count: int
     questions: list[QuestionOut]
     responses: list[ResponseOut]
+
+
+class RunRequest(BaseModel):
+    """Compile and run code for a code-writing question during the exam (does not save it)."""
+
+    question_id: uuid.UUID
+    code: str = Field(min_length=1, max_length=20_000)
+    stdin: str = Field(default="", max_length=10_000)
+
+
+class RunOut(BaseModel):
+    status: Literal["ok", "compile_error", "runtime_error", "timeout", "output_limit", "unavailable"]
+    compile_output: str
+    stdout: str
+    stderr: str
+    exit_code: int | None
+    truncated: bool
+    duration_ms: int
+    has_main: bool

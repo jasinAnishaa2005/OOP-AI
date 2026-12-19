@@ -95,6 +95,18 @@ def start_sitting(db: Session, user: User, exam_id: uuid.UUID) -> ExamSitting:
     return get_sitting(db, user, exam_id)
 
 
+def check_runnable(db: Session, user: User, exam_id: uuid.UUID, question_id: uuid.UUID) -> None:
+    """Code may only be run for a code-writing question of the student's own exam while it is in progress."""
+    sitting = get_sitting(db, user, exam_id)
+    if sitting.status != "in_progress":
+        raise ExamError("This exam has already been submitted", 409)
+    question = next((q for q in sitting.exam.questions if q.id == question_id), None)
+    if question is None:
+        raise ExamError("A question does not belong to this exam", 422)
+    if question.question_type != "code_writing":
+        raise ExamError("Only code-writing answers can be run", 422)
+
+
 def get_sitting(db: Session, user: User, exam_id: uuid.UUID) -> ExamSitting:
     sitting = _load(db, user, exam_id)
     if _expire_if_overdue(db, sitting):

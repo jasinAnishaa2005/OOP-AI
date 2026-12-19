@@ -28,6 +28,7 @@ class QuestionResult(QuestionOut):
     criteria: list[CriterionResult] | None
     correct_answer: dict
     explanation: str | None
+    execution: dict | None = None
 
 
 class Breakdown(BaseModel):

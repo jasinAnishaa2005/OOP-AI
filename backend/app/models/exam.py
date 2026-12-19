@@ -234,5 +234,7 @@ class QuestionMark(Base):
     # Per rubric criterion: {"criterion", "marks", "awarded", "comment"}.
     criteria: Mapped[list | None] = mapped_column(JSONType)
     feedback: Mapped[str | None] = mapped_column(Text)
+    # Code writing: what happened when the student's code was compiled and run in the sandbox (app.sandbox).
+    execution: Mapped[dict | None] = mapped_column(JSONType)
 
     sitting: Mapped[ExamSitting] = relationship(back_populates="marks")
