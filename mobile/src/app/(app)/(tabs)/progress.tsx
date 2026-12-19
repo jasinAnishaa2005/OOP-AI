@@ -73,7 +73,7 @@ export default function ProgressScreen() {
           <Card stitched>
             <View style={styles.summary}>
               <ScoreRing percentage={data.average_percentage ?? 0} label="average" />
-              <View style={styles.flex}>
+              <View style={styles.summaryText}>
                 <AppText variant="h2">{grade(data.average_percentage)}</AppText>
                 <AppText variant="body" color={colors.textSecondary}>
                   {marks(data.awarded)} of {marks(data.max_marks)} marks across {plural(data.exams_marked, 'marked exam')}.
@@ -131,7 +131,8 @@ export default function ProgressScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0, gap: spacing.xs },
+  // A real basis (not flex: 1) lets the text wrap under the ring on narrow screens instead of squeezing.
+  summaryText: { flexGrow: 1, flexBasis: 140, minWidth: 0, gap: spacing.xs },
   summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, padding: spacing.lg, flexWrap: 'wrap' },
   more: { textAlign: 'center', marginTop: spacing.md, textDecorationLine: 'underline' },
 });
