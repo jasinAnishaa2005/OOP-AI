@@ -369,26 +369,55 @@ def _generate_batch(
     raise GenerationFailed(reason)
 
 
+def _claim_values(generator: ExamGenerator, run_id: uuid.UUID) -> dict:
+    return dict(
+        status="generating",
+        generation_id=run_id,
+        generation_runs=Exam.generation_runs + 1,
+        failure_reason=None,
+        provider=generator.provider,
+        model=generator.model,
+        prompt_version=PROMPT_VERSION,
+        updated_at=utcnow(),
+    )
+
+
 def _claim(db: Session, exam_id: uuid.UUID, generator: ExamGenerator) -> uuid.UUID | None:
     """Atomically move pending -> generating so only one worker generates an exam; returns the run id."""
     run_id = uuid.uuid4()
     claimed = db.execute(
         update(Exam)
         .where(Exam.id == exam_id, Exam.status == "pending")
-        .values(
-            status="generating",
-            generation_id=run_id,
-            generation_runs=Exam.generation_runs + 1,
-            failure_reason=None,
-            provider=generator.provider,
-            model=generator.model,
-            prompt_version=PROMPT_VERSION,
-            updated_at=utcnow(),
-        )
+        .values(**_claim_values(generator, run_id))
         .execution_options(synchronize_session=False)
     ).rowcount
     db.commit()
     return run_id if claimed else None
+
+
+def claim_next_pending(db: Session, generator: ExamGenerator) -> tuple[uuid.UUID, uuid.UUID] | None:
+    """Claim the oldest pending exam for this worker; returns (exam id, run id).
+
+    PostgreSQL skips rows another worker is claiming (FOR UPDATE SKIP LOCKED), so concurrent workers take different
+    exams instead of racing for the same one; SQLite serialises writers, which gives the same result."""
+    run_id = uuid.uuid4()
+    oldest = (
+        select(Exam.id)
+        .where(Exam.status == "pending")
+        .order_by(Exam.created_at)
+        .limit(1)
+        .with_for_update(skip_locked=True)
+        .scalar_subquery()
+    )
+    exam_id = db.execute(
+        update(Exam)
+        .where(Exam.id == oldest, Exam.status == "pending")
+        .values(**_claim_values(generator, run_id))
+        .returning(Exam.id)
+        .execution_options(synchronize_session=False)
+    ).scalar_one_or_none()
+    db.commit()
+    return (exam_id, run_id) if exam_id else None
 
 
 def _settle_usage(db: Session, exam_id: uuid.UUID, outcome: str) -> None:
@@ -421,9 +450,16 @@ def _fail(exam_id: uuid.UUID, reason: str, run_id: uuid.UUID | None = None, stat
     return bool(failed)
 
 
-def run_generation(exam_id: uuid.UUID, generator: ExamGenerator, sleep: Callable[[float], None] = time.sleep) -> None:
-    """Background task: generate, validate and store all questions for a pending exam."""
-    run_id = None
+def run_generation(
+    exam_id: uuid.UUID,
+    generator: ExamGenerator,
+    sleep: Callable[[float], None] = time.sleep,
+    run_id: uuid.UUID | None = None,
+) -> None:
+    """Background task: generate, validate and store all questions for a pending exam.
+
+    `run_id` is passed by a worker that already claimed the exam with `claim_next_pending`."""
+    claimed_run = run_id
     try:
         with SessionLocal() as db:
             exam = db.get(
@@ -438,7 +474,7 @@ def run_generation(exam_id: uuid.UUID, generator: ExamGenerator, sleep: Callable
             )
             if exam is None:
                 return
-            run_id = _claim(db, exam_id, generator)
+            run_id = claimed_run or _claim(db, exam_id, generator)
             if run_id is None:
                 return
             db.refresh(exam)

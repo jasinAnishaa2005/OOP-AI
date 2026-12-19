@@ -47,7 +47,12 @@ Milestone 3 (backend only so far) adds AI exam generation:
   Send an optional `Idempotency-Key` header (1–100 chars) on `POST /api/exams`: repeating it returns the same
   exam instead of creating and paying for another one (double taps, network retries); reusing a key with a
   different request body returns 409.
-- Reliability: every API process runs a recovery sweep (on start and every
+- Generation queue (`GENERATION_EXECUTION`): with `worker` (required in production) the API only stores the exam as
+  `pending`, and separate `python -m app.worker` processes claim pending exams from the database (oldest first,
+  `FOR UPDATE SKIP LOCKED` on PostgreSQL), up to `GENERATION_WORKERS` at once each; SIGTERM lets running generations
+  finish for `WORKER_SHUTDOWN_GRACE_SECONDS`. With `api` (the development default) the API process generates in
+  the background itself.
+- Reliability: the workers (or, in `api` mode, every API process) run a recovery sweep (on start and every
   `GENERATION_RECOVERY_INTERVAL_SECONDS`) that resumes exams a crash, restart or deploy left `pending` or
   `generating` with an expired heartbeat. Claiming is atomic, so several workers never generate one exam twice; after
   `GENERATION_MAX_RUNS` interrupted runs the exam is failed and the student can retry. The heartbeat lease is at
@@ -102,7 +107,11 @@ python -m app.seed          # load the OOC topic library
 uvicorn app.main:app --reload --port 8000
 ```
 
-Production: `uvicorn app.main:app --workers 4 --proxy-headers --forwarded-allow-ips=<reverse proxy IP>` against
+Development with a separate worker (as in production): set `GENERATION_EXECUTION=worker` and also run
+`python -m app.worker`.
+
+Production: `uvicorn app.main:app --workers 4 --proxy-headers --forwarded-allow-ips=<reverse proxy IP>` plus at
+least one `python -m app.worker` process (more for throughput, on any host) with `GENERATION_EXECUTION=worker`, against
 PostgreSQL (`--proxy-headers` makes the per-IP limit see the real client address; without it every request appears to
 come from the proxy). Run `alembic upgrade head` before starting the new version.
 

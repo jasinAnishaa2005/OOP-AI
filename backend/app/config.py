@@ -70,7 +70,15 @@ class Settings(BaseSettings):
     exam_create_rate_limit: str = "10/minute"  # per student, shared by all workers
     exam_daily_limit: int = 30
 
-    # Recovery of exams left pending/generating by a crashed or restarted server (runs in every API worker).
+    # Where exams are generated. "api": inside the API process (development and tests). "worker": the API only
+    # stores the exam as pending; separate `python -m app.worker` processes take pending exams from the database,
+    # so a crash, restart or deploy of the API never loses or blocks a generation. Production requires "worker".
+    generation_execution: Literal["api", "worker"] = "api"
+    worker_poll_interval_seconds: float = Field(default=2.0, gt=0)
+    worker_shutdown_grace_seconds: float = Field(default=30.0, ge=0)
+
+    # Recovery of exams left pending/generating by a crashed or restarted process. In "api" mode every API process
+    # runs it; in "worker" mode the workers do.
     generation_recovery_enabled: bool = True
     generation_recovery_interval_seconds: float = 60.0
     generation_pending_grace_seconds: int = 120
@@ -95,6 +103,8 @@ class Settings(BaseSettings):
     def _no_fake_ai_in_production(self) -> "Settings":
         if self.environment == "production" and self.ai_provider == "fake":
             raise ValueError("AI_PROVIDER must be a real provider (e.g. gemini) in production")
+        if self.environment == "production" and self.generation_execution != "worker":
+            raise ValueError("GENERATION_EXECUTION must be 'worker' in production (run `python -m app.worker`)")
         return self
 
     @property

@@ -16,6 +16,13 @@ from app.services.exam_generation import run_generation
 router = APIRouter(prefix="/exams", tags=["exams"], dependencies=[Depends(get_current_user)])
 
 
+def in_api_generator(request: Request) -> ExamGenerator | None:
+    """The generator for in-API generation. In worker mode the API only queues, so it needs no AI provider or key."""
+    if get_settings().generation_execution != "api":
+        return None
+    return request.app.dependency_overrides.get(get_exam_generator, get_exam_generator)()
+
+
 def _call(fn, *args):
     try:
         return fn(*args)
@@ -35,12 +42,12 @@ def create_exam(
     background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-    generator: ExamGenerator = Depends(get_exam_generator),
+    generator: ExamGenerator | None = Depends(in_api_generator),
     idempotency_key: str | None = Header(default=None, min_length=1, max_length=100),
 ) -> s.ExamOut:
     limiter.enforce(db, "exam:create", str(user.id), get_settings().exam_create_rate_limit)
     exam, created = _call(svc.create_exam, db, user, body, idempotency_key)
-    if created:
+    if created and get_settings().generation_execution == "api":
         background.add_task(run_generation, exam.id, generator)
     return svc.exam_out(svc.get_exam(db, user, exam.id))
 
@@ -67,11 +74,12 @@ def retry(
     background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
-    generator: ExamGenerator = Depends(get_exam_generator),
+    generator: ExamGenerator | None = Depends(in_api_generator),
 ) -> s.ExamOut:
     limiter.enforce(db, "exam:retry", str(user.id), get_settings().exam_create_rate_limit)
     exam = _call(svc.retry_exam, db, user, exam_id)
-    background.add_task(run_generation, exam.id, generator)
+    if get_settings().generation_execution == "api":
+        background.add_task(run_generation, exam.id, generator)
     return svc.exam_out(svc.get_exam(db, user, exam.id))
 
 
