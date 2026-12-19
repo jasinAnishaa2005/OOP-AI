@@ -1,7 +1,20 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func, true
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    true,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -65,6 +78,9 @@ class Exam(_Timestamps, Base):
     )
     attempts: Mapped[list["ExamGenerationAttempt"]] = relationship(
         back_populates="exam", cascade="all, delete-orphan", order_by="ExamGenerationAttempt.created_at"
+    )
+    sitting: Mapped["ExamSitting | None"] = relationship(
+        back_populates="exam", cascade="all, delete-orphan", uselist=False
     )
 
 
@@ -148,3 +164,46 @@ class ExamGenerationRequest(Base):
     exam_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("exams.id", ondelete="SET NULL"), index=True)
     outcome: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class ExamSitting(_Timestamps, Base):
+    """A student's timed run through a ready exam (one per exam).
+
+    The server owns the clock: answers are accepted until `deadline_at` plus a short network grace, and an overdue
+    sitting is submitted automatically with the answers saved so far."""
+
+    __tablename__ = "exam_sittings"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    exam_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exams.id", ondelete="CASCADE"), unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="in_progress", index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # "student" (submitted by the student) or "time_expired" (submitted automatically at the deadline).
+    submit_reason: Mapped[str | None] = mapped_column(String(20))
+
+    exam: Mapped[Exam] = relationship(back_populates="sitting")
+    responses: Mapped[list["ExamResponse"]] = relationship(
+        back_populates="sitting", cascade="all, delete-orphan", order_by="ExamResponse.created_at"
+    )
+
+
+class ExamResponse(Base):
+    """The student's latest saved answer to one question, plus their review flag."""
+
+    __tablename__ = "exam_responses"
+    __table_args__ = (UniqueConstraint("sitting_id", "question_id", name="uq_exam_responses_sitting_question"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    sitting_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_sittings.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_questions.id", ondelete="CASCADE"), index=True)
+    answer: Mapped[dict | None] = mapped_column(JSONType)
+    flagged: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Client-side save counter: a save older than the stored one (a delayed retry) is ignored.
+    seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    sitting: Mapped[ExamSitting] = relationship(back_populates="responses")

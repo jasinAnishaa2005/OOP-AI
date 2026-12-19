@@ -1,0 +1,60 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.core.deps import get_current_user
+from app.core.rate_limit import limiter
+from app.db import get_db
+from app.models import User
+from app.schemas import sittings as ss
+from app.services import sittings as svc
+from app.services.exams import ExamError
+
+router = APIRouter(prefix="/exams/{exam_id}/sitting", tags=["exam taking"], dependencies=[Depends(get_current_user)])
+
+
+def _call(fn, *args):
+    try:
+        return fn(*args)
+    except ExamError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+
+def _limit(db: Session, user: User) -> None:
+    limiter.enforce(db, "exam:sitting", str(user.id), get_settings().exam_save_rate_limit)
+
+
+@router.post("", response_model=ss.SittingOut)
+def start(exam_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> ss.SittingOut:
+    """Start the exam timer (or return the sitting already started)."""
+    _limit(db, user)
+    return svc.sitting_out(_call(svc.start_sitting, db, user, exam_id))
+
+
+@router.get("", response_model=ss.SittingOut)
+def current(exam_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> ss.SittingOut:
+    """Current questions, saved answers and server time; use it to resume after a reconnect."""
+    return svc.sitting_out(_call(svc.get_sitting, db, user, exam_id))
+
+
+@router.put("/responses", response_model=ss.SaveResult)
+def save(
+    exam_id: uuid.UUID, body: ss.ResponsesSave, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+) -> ss.SaveResult:
+    """Autosave answers and review flags."""
+    _limit(db, user)
+    return _call(svc.save_responses, db, user, exam_id, body.responses)
+
+
+@router.post("/submit", response_model=ss.SittingOut)
+def submit(
+    exam_id: uuid.UUID,
+    body: ss.SubmitRequest | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ss.SittingOut:
+    """Submit the exam. Repeating it returns the same submission."""
+    _limit(db, user)
+    return svc.sitting_out(_call(svc.submit, db, user, exam_id, body.responses if body else []))

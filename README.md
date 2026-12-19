@@ -47,6 +47,15 @@ Milestone 3 (backend only so far) adds AI exam generation:
   Send an optional `Idempotency-Key` header (1–100 chars) on `POST /api/exams`: repeating it returns the same
   exam instead of creating and paying for another one (double taps, network retries); reusing a key with a
   different request body returns 409.
+- Taking an exam (`/api/exams/{id}/sitting`): `GET /api/exams/{id}` shows instructions, but questions only after
+  `POST .../sitting` starts the timer (starting again returns the same sitting, so a reconnect or second device
+  resumes it). The deadline is fixed by the server at start (`duration_minutes`); `GET .../sitting` returns the
+  questions, saved answers, `server_time` and `remaining_seconds`. `PUT .../sitting/responses` autosaves answers
+  (`{"choice": 0-3}` for MCQ, `{"text"}` for theory and code analysis, `{"code"}` for code writing) and review
+  flags; each save carries a per-question `seq` that must grow, so delayed older saves are ignored.
+  `POST .../sitting/submit` submits once (repeats return the same submission). Saves are accepted up to
+  `EXAM_SUBMIT_GRACE_SECONDS` after the deadline; after that the sitting is submitted automatically with the saved
+  answers (on the next request, or by the background sweep). Limited by `EXAM_SAVE_RATE_LIMIT` per student.
 - Generation queue (`GENERATION_EXECUTION`): with `worker` (required in production) the API only stores the exam as
   `pending`, and separate `python -m app.worker` processes claim pending exams from the database (oldest first,
   `FOR UPDATE SKIP LOCKED` on PostgreSQL), up to `GENERATION_WORKERS` at once each; SIGTERM lets running generations

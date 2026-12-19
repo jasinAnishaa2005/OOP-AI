@@ -239,6 +239,7 @@ def _load(db: Session, exam_id: uuid.UUID, with_keys: bool = False) -> Exam | No
         .selectinload(Topic.group)
         .selectinload(TopicGroup.category),
         question_opts,
+        selectinload(Exam.sitting),
     ]
     if with_keys:
         options += [selectinload(Exam.questions).selectinload(ExamQuestion.key), selectinload(Exam.attempts)]
@@ -271,7 +272,7 @@ def list_exams(
     exams = db.scalars(
         select(Exam)
         .where(*where)
-        .options(selectinload(Exam.topic_links), selectinload(Exam.questions))
+        .options(selectinload(Exam.topic_links), selectinload(Exam.questions), selectinload(Exam.sitting))
         .order_by(Exam.created_at.desc(), Exam.id)
         .limit(limit)
         .offset(offset)
@@ -347,6 +348,7 @@ def exam_summary(exam: Exam) -> s.ExamSummary:
         template_id=exam.template_id,
         created_at=exam.created_at,
         generated_at=exam.generated_at,
+        sitting_status=exam.sitting.status if exam.sitting else None,
     )
 
 
@@ -375,14 +377,34 @@ def _exam_fields(exam: Exam) -> dict:
     }
 
 
+def student_questions(exam: Exam) -> list[s.QuestionOut]:
+    return [s.QuestionOut(**_question(q)) for q in exam.questions]
+
+
+def instructions(exam: Exam) -> list[str]:
+    parts = ", ".join(f"{sec['count']} {s.QUESTION_TYPE_LABELS[sec['question_type']]}" for sec in exam.sections)
+    count = sum(sec["count"] for sec in exam.sections)
+    return [
+        f"This exam has {count} questions ({parts}) worth {exam.total_marks} marks.",
+        f"You have {exam.duration_minutes} minutes. The timer starts when you start the exam and keeps running if "
+        "you leave the app or lose your connection.",
+        "Your answers are saved automatically. You can move between questions, change answers and flag questions "
+        "to review until you submit.",
+        "When the time runs out, the exam is submitted automatically with your saved answers.",
+        "You can submit only once. After submitting, your answers can no longer be changed.",
+    ]
+
+
 def exam_out(exam: Exam) -> s.ExamOut:
-    questions = [s.QuestionOut(**_question(q)) for q in exam.questions] if exam.status == "ready" else []
-    return s.ExamOut(**_exam_fields(exam), questions=questions)
+    # Questions are shown only once the timer is running, so nobody can read them before starting.
+    questions = student_questions(exam) if exam.status == "ready" and exam.sitting is not None else []
+    return s.ExamOut(**_exam_fields(exam), instructions=instructions(exam), questions=questions)
 
 
 def admin_exam_out(exam: Exam) -> s.AdminExamOut:
     return s.AdminExamOut(
         **_exam_fields(exam),
+        instructions=instructions(exam),
         user_id=exam.user_id,
         provider=exam.provider,
         model=exam.model,
