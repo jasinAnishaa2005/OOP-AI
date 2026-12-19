@@ -87,3 +87,20 @@ jobs:
       - run: npx tsc --noEmit
       - name: Dependency audit
         run: npm audit --omit=dev --audit-level=high
+
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build --target app -t oopai-app backend
+          docker build --target sandbox -t oopai-sandbox backend
+      - name: Validate Compose file and scripts
+        working-directory: deploy
+        run: |
+          cp .env.prod.example .env
+          docker compose -f docker-compose.prod.yml --env-file .env config --quiet
+          bash -n backup.sh restore.sh
+          python3 -m py_compile smoke_test.py

@@ -161,6 +161,11 @@ come from the proxy). Run `alembic upgrade head` before starting the new version
 
 API docs: http://localhost:8000/api/docs (off in production unless `API_DOCS_ENABLED=true`)
 
+Deployment: `deploy/docker-compose.prod.yml` runs PostgreSQL, a one-shot migrate/seed job, the API, workers, the
+Java sandbox runner and Caddy (HTTPS, the only published service). Backups (`deploy/backup.sh`), restore
+(`deploy/restore.sh`), smoke tests (`deploy/smoke_test.py`), releases, rollback and incident steps are in
+[docs/RUNBOOK.md](docs/RUNBOOK.md).
+
 ### Operations
 
 - `GET /api/health`: liveness. Answers as long as the process serves requests and touches nothing else, so a
@@ -178,7 +183,8 @@ API docs: http://localhost:8000/api/docs (off in production unless `API_DOCS_ENA
   production also `Strict-Transport-Security`. Serve production only over HTTPS.
 - CI (`.github/workflows/ci.yml`) runs on every pull request: Ruff, `pip-audit`, migrations up/down/up plus
   `alembic check`, the backend suite on SQLite and PostgreSQL (with the Docker sandbox tests), and mobile lint,
-  type check and `npm audit --audit-level=high`.
+  type check and `npm audit --audit-level=high`. It also builds both deployment images and validates the production
+  Compose file and scripts.
 
 In development without SMTP settings, password reset emails (link + reset code) are printed to the server console.
 
