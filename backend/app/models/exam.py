@@ -19,6 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.time import utcnow
 from app.db import Base
 from app.models.topic import Topic, _Timestamps
 
@@ -198,6 +199,9 @@ class ExamSitting(_Timestamps, Base):
         back_populates="sitting", cascade="all, delete-orphan", order_by="ExamResponse.created_at"
     )
     marks: Mapped[list["QuestionMark"]] = relationship(back_populates="sitting", cascade="all, delete-orphan")
+    adjustments: Mapped[list["MarkAdjustment"]] = relationship(
+        back_populates="sitting", cascade="all, delete-orphan", order_by="MarkAdjustment.created_at"
+    )
 
 
 class ExamResponse(Base):
@@ -241,3 +245,23 @@ class QuestionMark(Base):
     execution: Mapped[dict | None] = mapped_column(JSONType)
 
     sitting: Mapped[ExamSitting] = relationship(back_populates="marks")
+
+
+class MarkAdjustment(Base):
+    """An administrator's change to the marks of one question of a marked sitting: the re-marking audit trail."""
+
+    __tablename__ = "exam_mark_adjustments"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    sitting_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_sittings.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_questions.id", ondelete="CASCADE"), index=True)
+    admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    previous_awarded: Mapped[float] = mapped_column(Float)
+    new_awarded: Mapped[float] = mapped_column(Float)
+    # Per-criterion marks in rubric order, before and after; None for a question marked as a whole (MCQ).
+    previous_criteria: Mapped[list | None] = mapped_column(JSONType)
+    new_criteria: Mapped[list | None] = mapped_column(JSONType)
+    reason: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    sitting: Mapped[ExamSitting] = relationship(back_populates="adjustments")

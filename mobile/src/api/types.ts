@@ -167,6 +167,8 @@ export type QuestionResult = Question & {
   correct_answer: CorrectAnswer;
   explanation: string | null;
   execution?: Execution | null;
+  /** An administrator changed the marks after marking. */
+  adjusted?: boolean;
 };
 export type Result = {
   exam_id: string;
@@ -275,6 +277,32 @@ export type AdminExam = Omit<Exam, 'questions'> & {
   model: string | null;
   prompt_version: string | null;
   attempts: Attempt[];
+};
+export type MarkAdjustment = {
+  question_id: string;
+  admin_id: string | null;
+  admin_name: string | null;
+  previous_awarded: number;
+  new_awarded: number;
+  previous_criteria: number[] | null;
+  new_criteria: number[] | null;
+  reason: string;
+  created_at: string;
+};
+export type AdminResult = Result & {
+  user_id: string;
+  student_name: string;
+  student_email: string;
+  student_id: string | null;
+  adjustments: MarkAdjustment[];
+};
+export type MarkAdjustmentInput = {
+  criteria?: number[];
+  awarded?: number;
+  reason: string;
+  /** The marks shown when editing: the server refuses the change if someone else re-marked meanwhile. */
+  expected_awarded?: number;
+  expected_criteria?: number[];
 };
 export type SystemStats = {
   users: Record<string, number>;

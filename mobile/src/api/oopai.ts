@@ -2,6 +2,7 @@ import { request } from './client';
 import { authed } from './session';
 import type {
   AdminExam,
+  AdminResult,
   AdminUser,
   AdminUserDetail,
   Analytics,
@@ -9,6 +10,7 @@ import type {
   ExamCreate,
   ExamStatus,
   ExamSummary,
+  MarkAdjustmentInput,
   Mistake,
   Paged,
   QuestionType,
@@ -88,6 +90,9 @@ export const adminApi = {
   exams: (status: ExamStatus | undefined, limit = 30, offset = 0) =>
     authed<Paged<ExamSummary>>('/admin/exams', { query: { status, limit, offset } }),
   exam: (id: string) => authed<AdminExam>(`/admin/exams/${encodeURIComponent(id)}`),
+  result: (id: string) => authed<AdminResult>(`/admin/exams/${encodeURIComponent(id)}/result`),
+  adjustMark: (id: string, questionId: string, body: MarkAdjustmentInput) =>
+    authed<AdminResult>(`/admin/exams/${encodeURIComponent(id)}/marks/${encodeURIComponent(questionId)}`, { method: 'PATCH', body }),
   templates: () => authed<Template[]>('/admin/exam-templates'),
   createTemplate: (body: TemplateInput) => authed<Template>('/admin/exam-templates', { method: 'POST', body }),
   updateTemplate: (id: string, body: Partial<TemplateInput>) =>

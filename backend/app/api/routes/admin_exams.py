@@ -5,8 +5,11 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import require_admin
 from app.db import get_db
+from app.models import User
 from app.schemas import exams as s
+from app.schemas import results as rs
 from app.services import exams as svc
+from app.services import remarking
 
 router = APIRouter(prefix="/admin", tags=["admin: exams"], dependencies=[Depends(require_admin)])
 
@@ -46,3 +49,21 @@ def exams(
 @router.get("/exams/{exam_id}", response_model=s.AdminExamOut)
 def exam(exam_id: uuid.UUID, db: Session = Depends(get_db)) -> s.AdminExamOut:
     return svc.admin_exam_out(_call(svc.get_exam_for_admin, db, exam_id))
+
+
+@router.get("/exams/{exam_id}/result", response_model=rs.AdminResultOut)
+def exam_result(exam_id: uuid.UUID, db: Session = Depends(get_db)) -> rs.AdminResultOut:
+    """The student's answers and marks, with the re-marking history."""
+    return _call(remarking.admin_result, db, exam_id)
+
+
+@router.patch("/exams/{exam_id}/marks/{question_id}", response_model=rs.AdminResultOut)
+def adjust_mark(
+    exam_id: uuid.UUID,
+    question_id: uuid.UUID,
+    body: rs.MarkAdjustmentIn,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> rs.AdminResultOut:
+    """Re-mark one question of a marked exam within its rubric; the change and its reason are recorded."""
+    return _call(remarking.adjust_mark, db, admin, exam_id, question_id, body)

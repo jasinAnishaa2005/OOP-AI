@@ -105,7 +105,11 @@ Milestone 3 (backend only so far) adds AI exam generation:
   Exam creation and retry are limited per student. Limits need at least 1 request and a period of at
   least 1 (e.g. `10/minute`, `5 per 2 hours`); anything else stops the server at startup.
 - Admin API: `GET/POST/PATCH /api/admin/exam-templates`, `GET /api/admin/exams`, `GET /api/admin/exams/{id}`
-  (includes answers, marking guides and the log of AI attempts). Users: `GET /api/admin/users` (search `q` over
+  (includes answers, marking guides and the log of AI attempts), `GET /api/admin/exams/{id}/result` (the student's
+  answers and marks with the re-marking history) and `PATCH /api/admin/exams/{id}/marks/{question_id}` (re-mark one
+  answered question of a marked exam: `criteria` per rubric criterion, or `awarded` for an MCQ, each 0 to its maximum
+  in steps of 0.5, plus a required `reason`; the score, results, history and analytics follow, and every change is
+  kept with the admin, old and new marks). Users: `GET /api/admin/users` (search `q` over
   email, name and student ID; filter `role`, `is_active`; paged), `GET /api/admin/users/{id}` (with exam counts and
   average score) and `PATCH /api/admin/users/{id}` (`role`, `is_active`; blocking signs the user out everywhere at
   once; administrators cannot demote or block themselves). `GET /api/admin/stats`: counts of users, exams,
