@@ -39,8 +39,9 @@ ANSWER_MODELS: dict[str, type[_Answer]] = {
 class ResponseSave(BaseModel):
     """One autosave. Omit `answer` or `flagged` to leave it unchanged; `answer: null` clears the answer.
 
-    `seq` must grow with every save the app makes for a question; a save with a lower or equal `seq` than the stored
-    one (for example a delayed retry of an older request) is ignored."""
+    `seq` must grow with every save the app makes for a question. The answer and the flag are versioned separately: a
+    field in a save whose `seq` is lower than or equal to that field's last saved one (for example a delayed retry of
+    an older request) is ignored, while the other field can still be applied."""
 
     question_id: uuid.UUID
     answer: dict | None = None

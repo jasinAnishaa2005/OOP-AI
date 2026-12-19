@@ -163,8 +163,43 @@ def test_reset_password_flow(client, registered, outbox):
     old = client.post("/api/auth/login", json={"identifier": "ada@example.com", "password": VALID_USER["password"]})
     assert old.status_code == 401
     assert client.post("/api/auth/refresh", json={"refresh_token": registered["refresh_token"]}).status_code == 401
+    assert client.get("/api/auth/me", headers=auth_header(registered["access_token"])).status_code == 401
     new = client.post("/api/auth/login", json={"identifier": "ada@example.com", "password": "newSecret99"})
     assert new.status_code == 200
+    assert client.get("/api/auth/me", headers=auth_header(new.json()["access_token"])).status_code == 200
+
+
+def test_password_reset_keeps_a_version_raised_meanwhile(client, registered, outbox):
+    from app.services import auth as auth_service
+
+    client.post("/api/auth/forgot-password", json={"email": "ada@example.com"})
+    token = _reset_token_from(outbox)
+    with SessionLocal() as db:
+        stale = db.scalar(select(User).where(User.email == "ada@example.com"))
+        assert stale.token_version == 0
+        with SessionLocal() as other:  # e.g. an admin blocks and unblocks while the reset runs
+            other.get(User, stale.id).token_version = 1
+            other.commit()
+        auth_service.reset_password(db, token, "newSecret99")
+    with SessionLocal() as db:
+        assert db.scalar(select(User.token_version).where(User.email == "ada@example.com")) == 2
+
+
+def test_access_token_without_version_claim_counts_as_version_zero(client, registered):
+    import jwt
+
+    from app.config import get_settings
+
+    settings = get_settings()
+    payload = jwt.decode(registered["access_token"], settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    assert payload["ver"] == 0
+    del payload["ver"]
+    legacy = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    assert client.get("/api/auth/me", headers=auth_header(legacy)).status_code == 200
+    with SessionLocal() as db:
+        db.scalars(select(User)).one().token_version = 1
+        db.commit()
+    assert client.get("/api/auth/me", headers=auth_header(legacy)).status_code == 401
 
 
 def test_reset_password_rejects_expired_token(client, registered, outbox):

@@ -17,6 +17,7 @@ from app.api.routes import (
     topics,
 )
 from app.config import get_settings
+from app.core.observability import RequestContextMiddleware, configure_logging
 from app.services.generation_worker import GenerationRecovery
 
 
@@ -35,11 +36,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    configure_logging(settings.log_level, settings.log_format)
+    docs = settings.docs_enabled
     app = FastAPI(
         title=f"{settings.app_name} API",
         version="0.1.0",
-        docs_url=f"{settings.api_prefix}/docs",
-        openapi_url=f"{settings.api_prefix}/openapi.json",
+        docs_url=f"{settings.api_prefix}/docs" if docs else None,
+        redoc_url=None,
+        openapi_url=f"{settings.api_prefix}/openapi.json" if docs else None,
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -47,7 +51,14 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
+        expose_headers=["X-Request-ID"],
+    )
+    # Outermost, so CORS responses and errors also get the request ID and security headers.
+    app.add_middleware(
+        RequestContextMiddleware,
+        hsts=settings.environment == "production",
+        docs_prefixes=(f"{settings.api_prefix}/docs",) if docs else (),
     )
     app.include_router(health.router, prefix=settings.api_prefix)
     app.include_router(auth.router, prefix=settings.api_prefix)

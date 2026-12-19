@@ -136,18 +136,26 @@ def _apply(db: Session, sitting: ExamSitting, items: list[ss.ResponseSave], now:
     for item in items:
         response = stored.get(item.question_id)
         if response is None:
-            response = ExamResponse(question_id=item.question_id, answer=None, flagged=False, seq=0, saved_at=now)
+            response = ExamResponse(
+                question_id=item.question_id,
+                answer=None,
+                flagged=False,
+                seq=0,
+                answer_seq=0,
+                flagged_seq=0,
+                saved_at=now,
+            )
             sitting.responses.append(response)
             stored[item.question_id] = response
         touched.add(item.question_id)
-        if item.seq <= response.seq:
-            continue
-        if "answer" in item.model_fields_set:
-            response.answer = item.answer
-        if item.flagged is not None:
-            response.flagged = item.flagged
-        response.seq = item.seq
-        response.saved_at = now
+        changed = False
+        if "answer" in item.model_fields_set and item.seq > response.answer_seq:
+            response.answer, response.answer_seq, changed = item.answer, item.seq, True
+        if item.flagged is not None and item.seq > response.flagged_seq:
+            response.flagged, response.flagged_seq, changed = item.flagged, item.seq, True
+        if changed:
+            response.seq = max(response.seq, item.seq)
+            response.saved_at = now
     db.flush()
     return touched
 

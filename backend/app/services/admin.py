@@ -87,6 +87,8 @@ def update_user(db: Session, admin: User, user_id: uuid.UUID, body: s.AdminUserU
     if body.is_active is not None:
         user.is_active = body.is_active
         if not body.is_active:
+            # Access tokens from before the block stay invalid after unblocking.
+            user.token_version = User.token_version + 1
             # Deleted rather than revoked: a revoked token presented later counts as a replay, which after
             # unblocking would sign the user out of the sessions they started since.
             db.execute(delete(RefreshToken).where(RefreshToken.user_id == user.id))

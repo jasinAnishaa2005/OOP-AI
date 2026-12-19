@@ -8,6 +8,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
+from app.core.observability import RequestContextMiddleware, configure_logging
 from app.sandbox.base import MAX_SOURCE_CHARS, MAX_STDIN_CHARS
 
 
@@ -29,7 +30,9 @@ def _sandbox():
     return local_sandbox()
 
 
+configure_logging(get_settings().log_level, get_settings().log_format)
 app = FastAPI(title="OOP-AI Java runner", docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(RequestContextMiddleware)
 
 
 @app.get("/health")

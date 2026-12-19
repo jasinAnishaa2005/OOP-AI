@@ -211,8 +211,11 @@ class ExamResponse(Base):
     question_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("exam_questions.id", ondelete="CASCADE"), index=True)
     answer: Mapped[dict | None] = mapped_column(JSONType)
     flagged: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
-    # Client-side save counter: a save older than the stored one (a delayed retry) is ignored.
+    # Client-side save counters, one per field: a save older than the stored one (a delayed retry) is ignored for
+    # that field only. `seq` is the latest of the two.
     seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    answer_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
+    flagged_seq: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
