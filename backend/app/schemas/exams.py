@@ -114,6 +114,8 @@ class TemplateCreate(BaseModel):
     difficulty_mix: DifficultyMix = DEFAULT_DIFFICULTY_MIX
     duration_minutes: int
     sections: list[Section]
+    sort_order: int | None = Field(default=None, ge=0)
+    is_active: bool = True
 
 
 class TemplateUpdate(BaseModel):

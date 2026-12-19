@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 export const palette = {
   deepCoffee: '#4E2E20',
   espresso: '#604536',
-  mocha: '#86634D',
+  mocha: '#785845',
   cocoa: '#AA8A76',
   lightMocha: '#CEB5A3',
   latte: '#D4BAA6',
@@ -13,10 +13,12 @@ export const palette = {
   linen: '#F2E1D0',
   offWhite: '#F3E6D8',
   cream: '#F7EEE4',
-  greyBrown: '#716357',
+  greyBrown: '#554B42',
   warmGrey: '#8F7F71',
   warmGreyDeep: '#5E5347',
   rust: '#8C4A36',
+  olive: '#556841',
+  caramel: '#835A20',
 } as const;
 
 export const colors = {
@@ -30,8 +32,11 @@ export const colors = {
   textSecondary: palette.espresso,
   textMuted: palette.greyBrown,
   textOnDark: palette.cream,
-  primaryButton: palette.warmGrey,
-  primaryButtonEdge: palette.warmGreyDeep,
+  /** Warm brown for primary actions and active states. */
+  primaryButton: palette.espresso,
+  primaryButtonEdge: palette.deepCoffee,
+  accent: palette.mocha,
+  topicBand: palette.sand,
   primaryButtonText: palette.cream,
   secondaryButton: palette.sand,
   secondaryButtonText: palette.deepCoffee,
@@ -43,9 +48,17 @@ export const colors = {
   pill: palette.sand,
   questionPanel: palette.deepCoffee,
   questionText: palette.offWhite,
+  questionMuted: palette.lightMocha,
   answerCard: palette.latte,
   answerCardAlt: palette.paperBeige,
   error: palette.rust,
+  errorSoft: '#EDD3C8',
+  success: palette.olive,
+  successSoft: '#DDE3CD',
+  warning: palette.caramel,
+  warningSoft: '#F1DFC2',
+  info: palette.mocha,
+  infoSoft: palette.sand,
   shadow: palette.deepCoffee,
   check: {
     base: palette.linen,
@@ -112,6 +125,8 @@ export const layout = {
   screenMargin: spacing.lg,
   containerPadding: spacing.xl,
   maxContentWidth: 460,
+  /** Signed-in screens: wide enough for tablets and web, still one readable column. */
+  maxPageWidth: 760,
   touchTarget: 54,
   checkCellSize: 26,
 } as const;

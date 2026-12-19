@@ -92,7 +92,8 @@ def create_template(db: Session, data: s.TemplateCreate) -> s.TemplateOut:
         difficulty_mix=spec.difficulty_mix.model_dump(),
         duration_minutes=spec.duration_minutes,
         sections=[sec.model_dump() for sec in spec.sections],
-        sort_order=order,
+        sort_order=order if data.sort_order is None else data.sort_order,
+        is_active=data.is_active,
     )
     db.add(template)
     _commit(db, "A template with this name or slug already exists")

@@ -295,6 +295,20 @@ def test_saves_in_flight_at_the_deadline_still_count(client, seeded, student):
     assert res.status_code == 200 and res.json()["remaining_seconds"] == 0
 
 
+def test_submit_at_zero_within_grace_keeps_answers_and_records_timeout(client, seeded, student):
+    exam_id = _exam(client, student)
+    mcq = _start(client, student, exam_id)["questions"][0]["id"]
+    _move_deadline(exam_id, -(get_settings().exam_submit_grace_seconds - 3))
+    res = client.post(
+        f"/api/exams/{exam_id}/sitting/submit",
+        json={"responses": [{"question_id": mcq, "answer": {"choice": 1}, "seq": 1}]},
+        headers=student,
+    )
+    done = res.json()
+    assert res.status_code == 200 and done["submit_reason"] == "time_expired" and done["answered_count"] == 1
+    assert done["submitted_at"] == done["deadline_at"]
+
+
 def test_overdue_sitting_is_submitted_automatically_on_next_request(client, seeded, student):
     exam_id = _exam(client, student)
     qs = _start(client, student, exam_id)["questions"]
