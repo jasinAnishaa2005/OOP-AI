@@ -296,7 +296,14 @@ export type AdminResult = Result & {
   student_id: string | null;
   adjustments: MarkAdjustment[];
 };
-export type MarkAdjustmentInput = { criteria?: number[]; awarded?: number; reason: string };
+export type MarkAdjustmentInput = {
+  criteria?: number[];
+  awarded?: number;
+  reason: string;
+  /** The marks shown when editing: the server refuses the change if someone else re-marked meanwhile. */
+  expected_awarded?: number;
+  expected_criteria?: number[];
+};
 export type SystemStats = {
   users: Record<string, number>;
   exams: Record<string, number>;

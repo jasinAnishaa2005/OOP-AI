@@ -93,6 +93,10 @@ def adjust_mark(
 
     previous_awarded = mark.awarded
     previous_criteria = [c["awarded"] for c in mark.criteria] if mark.criteria else None
+    if (body.expected_awarded is not None and body.expected_awarded != previous_awarded) or (
+        body.expected_criteria is not None and body.expected_criteria != previous_criteria
+    ):
+        raise ExamError("These marks were changed by someone else. Reload to see the new marks.", 409)
     if mark.criteria:
         if body.criteria is None or body.awarded is not None:
             raise ExamError("Give a mark for each rubric criterion", 422)

@@ -170,6 +170,27 @@ def test_failed_marking_cannot_be_remarked(client, marked, admin):
     assert _remark(client, admin, exam_id, qs[3]["id"], criteria=[1, 1], reason="Retry").status_code == 409
 
 
+def test_a_stale_remark_does_not_undo_a_newer_one(client, marked, student, admin):
+    exam_id, qs = marked
+    theory = qs[3]
+    seen = {"expected_awarded": theory["awarded"], "expected_criteria": [c["awarded"] for c in theory["criteria"]]}
+    first = _remark(client, admin, exam_id, theory["id"], criteria=[1, 2], reason="First admin", **seen)
+    assert first.status_code == 200, first.text
+    # A second admin who opened the question before that change edits the other criterion.
+    stale = _remark(client, admin, exam_id, theory["id"], criteria=[2, 1], reason="Second admin", **seen)
+    assert (stale.status_code, stale.json()["detail"]) == (
+        409,
+        "These marks were changed by someone else. Reload to see the new marks.",
+    )
+    q = next(x for x in _result(client, student, exam_id)["questions"] if x["id"] == theory["id"])
+    assert [c["awarded"] for c in q["criteria"]] == [1, 2] and _adjustments() == 1
+    fresh = {"expected_awarded": 3, "expected_criteria": [1, 2]}
+    assert (
+        _remark(client, admin, exam_id, theory["id"], criteria=[1, 1], reason="Second admin", **fresh).status_code
+        == 200
+    )
+
+
 def test_remarking_leaves_other_students_results_alone(client, marked, other, admin):
     exam_id, qs = marked
     other_exam, _ = _taken(client, other, ANSWERS)

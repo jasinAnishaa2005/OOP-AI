@@ -32,7 +32,10 @@ export function RemarkDialog({ examId, question, onClose, onSaved }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const body = rubric.length ? { criteria: values, reason: reason.trim() } : { awarded: whole, reason: reason.trim() };
+      const seen = { reason: reason.trim(), expected_awarded: question.awarded };
+      const body = rubric.length
+        ? { ...seen, criteria: values, expected_criteria: rubric.map((c) => c.awarded) }
+        : { ...seen, awarded: whole };
       onSaved(await adminApi.adjustMark(examId, question.id, body));
     } catch (e) {
       setError(errorMessage(e));

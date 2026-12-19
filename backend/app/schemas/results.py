@@ -70,6 +70,10 @@ class MarkAdjustmentIn(BaseModel):
     criteria: list[float] | None = Field(None, max_length=20)
     awarded: float | None = None
     reason: str = Field(max_length=500)
+    # The marks the admin was looking at. When given and the stored marks differ (someone else re-marked the question
+    # meanwhile), the change is refused instead of silently undoing theirs.
+    expected_awarded: float | None = None
+    expected_criteria: list[float] | None = Field(None, max_length=20)
 
     @field_validator("reason")
     @classmethod
