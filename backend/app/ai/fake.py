@@ -5,6 +5,19 @@ import json
 from app.ai.base import GenerationRequest, GenerationResponse, PlannedSlot
 
 
+def fake_marks(items: list[dict]) -> dict:
+    """Full marks for answers of at least 20 characters, half marks for shorter ones."""
+    marks = []
+    for item in items:
+        full = len(item["student_answer"].strip()) >= 20
+        criteria = [
+            {"criterion": i, "awarded": c["marks"] if full else c["marks"] / 2, "comment": "Offline mark."}
+            for i, c in enumerate(item["rubric"])
+        ]
+        marks.append({"item": item["item"], "criteria": criteria, "feedback": "Offline feedback."})
+    return {"marks": marks}
+
+
 def _rubric(marks: int) -> list[dict]:
     first = max(1, marks // 2)
     items = [{"criterion": "Correct explanation of the core concept", "marks": first}]
@@ -95,5 +108,7 @@ class FakeGenerator:
     model = "fake-exam-generator"
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
+        if request.question_type == "marking":
+            return GenerationResponse(text=json.dumps(fake_marks(request.items)), input_tokens=0, output_tokens=0)
         payload = {"questions": [fake_question(slot) for slot in request.slots]}
         return GenerationResponse(text=json.dumps(payload), input_tokens=0, output_tokens=0)

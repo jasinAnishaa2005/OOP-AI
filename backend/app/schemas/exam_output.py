@@ -72,3 +72,22 @@ BATCH_MODELS: dict[str, type[_Out]] = {
     "code_analysis": CodeAnalysisBatch,
     "code_writing": CodeWritingBatch,
 }
+
+
+# ---------- Marking ----------
+
+
+class CriterionMark(_Out):
+    criterion: int = Field(ge=0, le=7, description="0-based index of the rubric criterion")
+    awarded: float = Field(ge=0, le=50, description="Marks for this criterion, in steps of 0.5")
+    comment: str = Field(min_length=1, max_length=600)
+
+
+class ItemMark(_Out):
+    item: int = Field(ge=1)
+    criteria: list[CriterionMark] = Field(min_length=1, max_length=8)
+    feedback: str = Field(min_length=1, max_length=2000)
+
+
+class MarkingBatch(_Out):
+    marks: list[ItemMark]

@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -11,6 +11,7 @@ from app.models import User
 from app.schemas import sittings as ss
 from app.services import sittings as svc
 from app.services.exams import ExamError
+from app.services.marking import schedule_marking
 
 router = APIRouter(prefix="/exams/{exam_id}/sitting", tags=["exam taking"], dependencies=[Depends(get_current_user)])
 
@@ -27,16 +28,30 @@ def _limit(db: Session, user: User) -> None:
 
 
 @router.post("", response_model=ss.SittingOut)
-def start(exam_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> ss.SittingOut:
+def start(
+    exam_id: uuid.UUID,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ss.SittingOut:
     """Start the exam timer (or return the sitting already started)."""
     _limit(db, user)
-    return svc.sitting_out(_call(svc.start_sitting, db, user, exam_id))
+    sitting = _call(svc.start_sitting, db, user, exam_id)
+    schedule_marking(background, sitting)
+    return svc.sitting_out(sitting)
 
 
 @router.get("", response_model=ss.SittingOut)
-def current(exam_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> ss.SittingOut:
+def current(
+    exam_id: uuid.UUID,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ss.SittingOut:
     """Current questions, saved answers and server time; use it to resume after a reconnect."""
-    return svc.sitting_out(_call(svc.get_sitting, db, user, exam_id))
+    sitting = _call(svc.get_sitting, db, user, exam_id)
+    schedule_marking(background, sitting)
+    return svc.sitting_out(sitting)
 
 
 @router.put("/responses", response_model=ss.SaveResult)
@@ -51,10 +66,13 @@ def save(
 @router.post("/submit", response_model=ss.SittingOut)
 def submit(
     exam_id: uuid.UUID,
+    background: BackgroundTasks,
     body: ss.SubmitRequest | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> ss.SittingOut:
-    """Submit the exam. Repeating it returns the same submission."""
+    """Submit the exam and start marking; poll GET /exams/{exam_id}/result. Repeating it returns the same submission."""
     _limit(db, user)
-    return svc.sitting_out(_call(svc.submit, db, user, exam_id, body.responses if body else []))
+    sitting = _call(svc.submit, db, user, exam_id, body.responses if body else [])
+    schedule_marking(background, sitting)
+    return svc.sitting_out(sitting)

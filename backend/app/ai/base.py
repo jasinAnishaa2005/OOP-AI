@@ -24,6 +24,8 @@ class GenerationRequest:
     prompt: str
     response_schema: dict
     slots: list[PlannedSlot] = field(default_factory=list)
+    # Marking requests: the answers to mark (see app.services.marking), so offline providers can mark them too.
+    items: list[dict] = field(default_factory=list)
 
 
 @dataclass
