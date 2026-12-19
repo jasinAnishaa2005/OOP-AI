@@ -51,6 +51,7 @@ class LoginRequest(BaseModel):
     identifier: str = Field(min_length=1, max_length=320, description="Email address or student ID")
     password: str = Field(min_length=1, max_length=128)
     remember_me: bool = False
+    device_token: str | None = Field(default=None, max_length=200)
 
 
 class RefreshRequest(BaseModel):
@@ -89,6 +90,8 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: UserOut
+    # Sign-in and registration only: keep it on the device and send it with later sign-ins.
+    device_token: str | None = None
 
 
 class MessageResponse(BaseModel):
