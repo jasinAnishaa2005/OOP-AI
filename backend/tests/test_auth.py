@@ -169,6 +169,22 @@ def test_reset_password_flow(client, registered, outbox):
     assert client.get("/api/auth/me", headers=auth_header(new.json()["access_token"])).status_code == 200
 
 
+def test_password_reset_keeps_a_version_raised_meanwhile(client, registered, outbox):
+    from app.services import auth as auth_service
+
+    client.post("/api/auth/forgot-password", json={"email": "ada@example.com"})
+    token = _reset_token_from(outbox)
+    with SessionLocal() as db:
+        stale = db.scalar(select(User).where(User.email == "ada@example.com"))
+        assert stale.token_version == 0
+        with SessionLocal() as other:  # e.g. an admin blocks and unblocks while the reset runs
+            other.get(User, stale.id).token_version = 1
+            other.commit()
+        auth_service.reset_password(db, token, "newSecret99")
+    with SessionLocal() as db:
+        assert db.scalar(select(User.token_version).where(User.email == "ada@example.com")) == 2
+
+
 def test_access_token_without_version_claim_counts_as_version_zero(client, registered):
     import jwt
 

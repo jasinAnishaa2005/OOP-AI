@@ -264,7 +264,8 @@ def reset_password(db: Session, token: str, new_password: str) -> None:
         db.rollback()
         raise AuthError("Invalid or expired reset token", status_code=400)
     user.password_hash = hash_password(new_password)
-    user.token_version += 1
+    # Incremented in SQL, so a block committed meanwhile is not overwritten with a stale version.
+    user.token_version = User.token_version + 1
     db.execute(
         update(PasswordResetToken)
         .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
