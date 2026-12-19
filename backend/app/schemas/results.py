@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.schemas.exams import QuestionOut
+from app.schemas.topics import TopicPath
 
 MarkingStatus = Literal["pending", "marking", "marked", "failed"]
 
@@ -43,6 +44,7 @@ class Breakdown(BaseModel):
 class ResultOut(BaseModel):
     exam_id: uuid.UUID
     title: str
+    topics: list[TopicPath]
     submitted_at: datetime
     submit_reason: str | None
     marking_status: MarkingStatus

@@ -10,7 +10,7 @@ from app.models import Exam, ExamQuestion, ExamSitting, User
 from app.schemas import results as rs
 from app.schemas.exams import QUESTION_TYPE_LABELS
 from app.services import exams as exam_service
-from app.services.exams import ExamError, _question
+from app.services.exams import EXAM_TOPIC_PATHS, QUESTION_TOPIC, ExamError, _question, load_path, topic_paths
 from app.services.sittings import _expire_if_overdue
 
 DIFFICULTY_LABELS = {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
@@ -35,7 +35,8 @@ def _load(db: Session, user: User, exam_id: uuid.UUID) -> ExamSitting | None:
         .options(
             selectinload(ExamSitting.responses),
             selectinload(ExamSitting.marks),
-            selectinload(ExamSitting.exam).selectinload(Exam.questions).selectinload(ExamQuestion.topic),
+            load_path(ExamSitting.exam, *EXAM_TOPIC_PATHS),
+            load_path(ExamSitting.exam, Exam.questions, *QUESTION_TOPIC),
             selectinload(ExamSitting.exam).selectinload(Exam.questions).selectinload(ExamQuestion.key),
         )
         .execution_options(populate_existing=True)
@@ -62,6 +63,7 @@ def result_out(sitting: ExamSitting) -> rs.ResultOut:
     base = dict(
         exam_id=exam.id,
         title=exam.title,
+        topics=topic_paths(exam),
         submitted_at=sitting.submitted_at,
         submit_reason=sitting.submit_reason,
         marking_status=sitting.marking_status,

@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.exams import MAX_QUESTIONS, QuestionOut
+from app.schemas.topics import TopicPath
 
 SittingStatus = Literal["in_progress", "submitted"]
 SubmitReason = Literal["student", "time_expired"]
@@ -87,6 +88,7 @@ class SittingOut(SittingClock):
     question_count: int
     answered_count: int
     flagged_count: int
+    topics: list[TopicPath]
     questions: list[QuestionOut]
     responses: list[ResponseOut]
 
