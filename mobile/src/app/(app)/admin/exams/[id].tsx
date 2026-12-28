@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { adminApi } from '@/api/oopai';
-import type { AdminQuestion } from '@/api/types';
-import { AppText, Badge, Card, CodeBlock, ErrorState, Icon, LoadingState, Page, SectionHeader, StatGrid, StatTile } from '@/components';
-import { StatusBadge } from '@/components/exam';
+import type { AdminQuestion, AdminResult, QuestionResult } from '@/api/types';
+import { AppText, Badge, Button, Card, CodeBlock, ErrorState, Icon, LoadingState, Page, SectionHeader, StatGrid, StatTile } from '@/components';
+import { QuestionReview, RemarkDialog, StatusBadge } from '@/components/exam';
 import { useApi } from '@/hooks/useApi';
-import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, dateTime, minutes, plural } from '@/lib/format';
+import { DIFFICULTY_LABEL, QUESTION_TYPE_LABEL, dateTime, marks, minutes, plural } from '@/lib/format';
 import { colors, spacing } from '@/theme';
 
 function Label({ children }: { children: string }) {
@@ -108,11 +108,79 @@ function AdminQuestionCard({ q }: { q: AdminQuestion }) {
   );
 }
 
+function answered(q: QuestionResult): boolean {
+  if (q.question_type === 'mcq') return q.student_answer?.choice !== undefined && q.student_answer?.choice !== null;
+  return q.method !== 'none';
+}
+
+function StudentResult({ examId, result, onChange }: { examId: string; result: AdminResult; onChange: (r: AdminResult) => void }) {
+  const [editing, setEditing] = useState<QuestionResult | null>(null);
+  const marked = result.marking_status === 'marked';
+  const questions = [...result.questions].sort((a, b) => a.position - b.position);
+  const number = new Map(questions.map((q, i) => [q.id, i + 1]));
+  return (
+    <>
+      <SectionHeader title="Student result" />
+      <Card>
+        <AppText variant="bodyBold">{result.student_name}</AppText>
+        <AppText variant="caption" color={colors.textMuted}>
+          {result.student_email}
+          {result.student_id ? ` · ${result.student_id}` : ''} · submitted {dateTime(result.submitted_at)}
+        </AppText>
+        <AppText variant="h2" style={styles.label}>
+          {marked && result.score != null ? `${marks(result.score)} / ${result.total_marks} (${result.percentage}%)` : `Marking ${result.marking_status}`}
+        </AppText>
+      </Card>
+      {marked
+        ? questions.map((q) => (
+            <QuestionReview key={q.id} number={number.get(q.id)} item={{ ...q, question: q }} answerLabel="Student's answer">
+              {answered(q) ? <Button variant="secondary" title="Re-mark" icon="edit" onPress={() => setEditing(q)} /> : null}
+            </QuestionReview>
+          ))
+        : null}
+      {result.adjustments.length ? (
+        <>
+          <SectionHeader title="Re-marking history" />
+          <Card>
+            {result.adjustments.map((a, i) => (
+              <View key={i} style={styles.attempt}>
+                <AppText variant="bodyBold">
+                  Q{number.get(a.question_id) ?? '?'}: {marks(a.previous_awarded)} → {marks(a.new_awarded)}
+                </AppText>
+                <AppText variant="body">{a.reason}</AppText>
+                <AppText variant="caption" color={colors.textMuted}>
+                  {a.admin_name ?? 'Deleted admin'} · {dateTime(a.created_at)}
+                </AppText>
+              </View>
+            ))}
+          </Card>
+        </>
+      ) : null}
+      {editing ? (
+        <RemarkDialog
+          examId={examId}
+          question={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(r) => {
+            setEditing(null);
+            onChange(r);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
 export default function AdminExamScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: e, error, loading, refreshing, reload } = useApi(() => adminApi.exam(id), [id], {
     pollMs: 4000,
     poll: (x) => x.status === 'pending' || x.status === 'generating',
+  });
+  const result = useApi(() => adminApi.result(id), [id], {
+    enabled: e?.sitting_status === 'submitted',
+    pollMs: 4000,
+    poll: (r) => r.marking_status === 'pending' || r.marking_status === 'marking',
   });
   if (loading) return <Page back title="Exam"><LoadingState /></Page>;
   if (!e) return <Page back title="Exam"><ErrorState message={error ?? 'Exam not found.'} onRetry={reload} /></Page>;
@@ -170,6 +238,12 @@ export default function AdminExamScreen() {
             ))}
           </Card>
         </>
+      ) : null}
+      {result.data ? <StudentResult examId={id} result={result.data} onChange={result.setData} /> : null}
+      {result.error ? (
+        <AppText variant="body" color={colors.error}>
+          {result.error}
+        </AppText>
       ) : null}
       <SectionHeader title="Questions and answer keys" />
       {e.questions.length ? (

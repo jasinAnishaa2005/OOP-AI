@@ -11,7 +11,7 @@ from alembic import command
 from alembic.config import Config
 from app.config import get_settings
 
-BEFORE, SPLIT, TOKEN_VERSION = "7b3e5d9f1a64", "4d8a2c6f1b37", "9e4b7c2a5d18"
+BEFORE, SPLIT, TOKEN_VERSION, ADJUSTMENTS = "7b3e5d9f1a64", "4d8a2c6f1b37", "9e4b7c2a5d18", "b7d3e1f9a2c4"
 
 
 @pytest.fixture
@@ -86,3 +86,15 @@ def test_token_version_starts_at_zero_and_rolls_back(alembic_db):
     with engine.connect() as conn:
         assert conn.execute(sa.text("SELECT email FROM users")).all() == [("ada@example.com",)]
         assert "token_version" not in {c["name"] for c in sa.inspect(conn).get_columns("users")}
+
+
+def test_mark_adjustments_table_rolls_back(alembic_db):
+    cfg, engine = alembic_db
+    command.upgrade(cfg, ADJUSTMENTS)
+    with engine.connect() as conn:
+        columns = {c["name"] for c in sa.inspect(conn).get_columns("exam_mark_adjustments")}
+    assert {"previous_awarded", "new_awarded", "previous_criteria", "new_criteria", "reason", "admin_id"} <= columns
+    command.downgrade(cfg, TOKEN_VERSION)
+    with engine.connect() as conn:
+        assert "exam_mark_adjustments" not in sa.inspect(conn).get_table_names()
+    command.upgrade(cfg, "head")

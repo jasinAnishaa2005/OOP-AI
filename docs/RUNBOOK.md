@@ -56,6 +56,8 @@ restore the backup taken in step 1 instead (see Restore); data written since tha
 forward.
 Downgrading past `9e4b7c2a5d18` (per-user token versions) drops the versions that revoke old sign-ins, so rotate
 `JWT_SECRET_KEY` at the same time; everyone then signs in again.
+Downgrading past `b7d3e1f9a2c4` (mark adjustments) drops the re-marking history. Adjusted marks and scores stay as
+they are, so export `exam_mark_adjustments` first if the audit trail must be kept.
 
 ## Backups and restore
 

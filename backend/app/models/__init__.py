@@ -8,6 +8,7 @@ from app.models.exam import (
     ExamSitting,
     ExamTemplate,
     ExamTopic,
+    MarkAdjustment,
     QuestionMark,
 )
 from app.models.rate_limit import RateLimitBucket
@@ -24,6 +25,7 @@ __all__ = [
     "ExamSitting",
     "ExamTemplate",
     "ExamTopic",
+    "MarkAdjustment",
     "PasswordResetToken",
     "QuestionMark",
     "RateLimitBucket",

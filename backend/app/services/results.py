@@ -29,12 +29,18 @@ def load_submitted(db: Session, user: User, exam_id: uuid.UUID) -> ExamSitting:
 
 
 def _load(db: Session, user: User, exam_id: uuid.UUID) -> ExamSitting | None:
+    return load_sitting(db, ExamSitting.exam_id == exam_id, ExamSitting.user_id == user.id)
+
+
+def load_sitting(db: Session, *where) -> ExamSitting | None:
+    """The sitting matching `where`, with everything `result_out` needs."""
     return db.scalars(
         select(ExamSitting)
-        .where(ExamSitting.exam_id == exam_id, ExamSitting.user_id == user.id)
+        .where(*where)
         .options(
             selectinload(ExamSitting.responses),
             selectinload(ExamSitting.marks),
+            selectinload(ExamSitting.adjustments),
             load_path(ExamSitting.exam, *EXAM_TOPIC_PATHS),
             load_path(ExamSitting.exam, Exam.questions, *QUESTION_TOPIC),
             selectinload(ExamSitting.exam).selectinload(Exam.questions).selectinload(ExamQuestion.key),
@@ -74,6 +80,7 @@ def result_out(sitting: ExamSitting) -> rs.ResultOut:
         return rs.ResultOut(**base)
     marks = {m.question_id: m for m in sitting.marks}
     responses = {r.question_id: r for r in sitting.responses}
+    adjusted = {a.question_id for a in sitting.adjustments}
     questions, rows = [], []
     for q in exam.questions:
         m, r = marks[q.id], responses.get(q.id)
@@ -90,6 +97,7 @@ def result_out(sitting: ExamSitting) -> rs.ResultOut:
                 correct_answer=q.key.answer,
                 explanation=q.key.explanation,
                 execution=m.execution,
+                adjusted=q.id in adjusted,
             )
         )
         rows.append((q, m))

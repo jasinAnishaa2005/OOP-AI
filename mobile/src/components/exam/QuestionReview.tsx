@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { Answer, CorrectAnswer, Criterion, Execution, Question } from '@/api/types';
@@ -20,6 +20,7 @@ export type Reviewed = {
   correct_answer: CorrectAnswer;
   explanation: string | null;
   execution?: Execution | null;
+  adjusted?: boolean;
   /** Shown above the stem, e.g. the exam a mistake came from. */
   context?: string;
 };
@@ -88,9 +89,13 @@ type ReviewProps = {
   initiallyOpen?: boolean;
   /** Show the chapter and category under the topic (off when the page already names a single topic). */
   showTrail?: boolean;
+  /** Heading for the student's answer, e.g. "Student's answer" on admin screens. */
+  answerLabel?: string;
+  /** Shown at the end of the expanded card. */
+  children?: ReactNode;
 };
 
-export function QuestionReview({ item, number, initiallyOpen = false, showTrail = true }: ReviewProps) {
+export function QuestionReview({ item, number, initiallyOpen = false, showTrail = true, answerLabel = 'Your answer', children }: ReviewProps) {
   const [open, setOpen] = useState(initiallyOpen);
   const q = item.question;
   const ratio = item.max_marks ? (item.awarded / item.max_marks) * 100 : 0;
@@ -122,6 +127,7 @@ export function QuestionReview({ item, number, initiallyOpen = false, showTrail 
             {number ? <Badge label={`Q${number}`} tone="dark" /> : null}
             <Badge label={QUESTION_TYPE_LABEL[q.question_type]} />
             <Badge label={DIFFICULTY_LABEL[q.difficulty]} tone="info" />
+            {item.adjusted ? <Badge label="Re-marked" tone="warning" /> : null}
           </View>
           <AppText variant="bodyBold" numberOfLines={open ? undefined : 2} style={styles.title}>
             {q.stem}
@@ -147,7 +153,7 @@ export function QuestionReview({ item, number, initiallyOpen = false, showTrail 
             <McqOptions q={q} chosen={item.student_answer?.choice} correct={correct.correct_option} />
           ) : (
             <>
-              <Label>Your answer</Label>
+              <Label>{answerLabel}</Label>
               <StudentAnswer q={q} answer={item.student_answer} />
             </>
           )}
@@ -210,6 +216,7 @@ export function QuestionReview({ item, number, initiallyOpen = false, showTrail 
               <AppText variant="body">{item.explanation}</AppText>
             </>
           ) : null}
+          {children}
         </View>
       ) : null}
     </Card>
