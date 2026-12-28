@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     # AI exam generation. Keys stay on the server; the mobile app never sees them.
     ai_provider: Literal["fake", "gemini"] = "fake"
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
     # Comma-separated models tried in order when the primary one is overloaded, rate-limited or unavailable.
     gemini_fallback_models: str = "gemini-3.5-flash-lite"
     ai_timeout_seconds: int = Field(default=300, ge=1)
